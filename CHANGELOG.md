@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.6.11 — 2026-12-12
 
 - Search dependencies across the latest stored scans or within one project. Filter by version and ecosystem, inspect file locations and review incomplete or stale coverage.
 - Add paged dependency reports through `history dependencies`, `/api/dependencies` and JSON downloads. Link stored report evidence back to the search.

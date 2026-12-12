@@ -1,3 +1,10 @@
+# Release validation — 0.6.11 (2026-12-12)
+
+- The dependency search passed the Go suite, race tests, vet and 14 history smoke checks.
+- Chromium checks with synthetic data covered project scope, version filters, evidence links, JSON downloads, pagination and narrow screens.
+- The Linux amd64 production build reported `sekscan 0.6.11 [production-drivers]`.
+- Live PostgreSQL and SQL Server tests were skipped without test connections.
+
 # Release validation — 0.6.10 (2026-12-12)
 
 - The module updater verified checksums and found no changes to the supported Go
