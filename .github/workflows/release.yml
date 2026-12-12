@@ -33,7 +33,7 @@ jobs:
         run: python3 scripts/release_event.py validate --require-modules
 
       - name: Install the toolchain selected by the tagged source
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           check-latest: false
@@ -52,7 +52,7 @@ jobs:
           python3 scripts/release_event.py seal --dist "dist/$RELEASE_VERSION"
 
       - name: Transfer the complete artifact set to the publishing job
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ github.event.release.id }}
           path: dist/${{ steps.release.outputs.version }}/
@@ -75,7 +75,7 @@ jobs:
           persist-credentials: false
 
       - name: Download artifacts from this workflow run
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-${{ github.event.release.id }}
           path: release-artifacts

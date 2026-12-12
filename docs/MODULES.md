@@ -55,4 +55,4 @@ Primary references:
 - https://github.com/jackc/pgx/releases/latest
 - https://github.com/microsoft/go-mssqldb/releases/latest
 - https://pkg.go.dev/modernc.org/sqlite
-- https://gitlab.com/cznic/sqlite/-/raw/v1.60.1/go.mod
+- https://gitlab.com/cznic/sqlite/-/raw/v1.64.0/go.mod

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.10 — 2026-12-12
+
+- Update setup-go to 7.1.0, upload-artifact to 7.0.2, and download-artifact to 8.0.2.
+- Pin the test workflow to the same checkout and setup-go commits as the release workflow.
+- Sync `readme.med` with the current README and update the release examples.
+
 ## 0.6.9 — 2026-12-12
 
 - Update to Go 1.27.5 and refresh supported Go module dependencies, preserving SQLite’s required libc pairing.

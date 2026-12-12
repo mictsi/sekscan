@@ -1,3 +1,13 @@
+# Release validation — 0.6.10 (2026-12-12)
+
+- The module updater verified checksums and found no changes to the supported Go
+  requirements. SQLite v1.64.0 still selects libc v1.80.1.
+- Application and release builder tests and vet passed with Go 1.27.5.
+- The Linux amd64 production build reported `sekscan 0.6.10 [production-drivers]`.
+- All 23 launcher and release-event tests passed. The action commit hashes matched
+  the upstream release tags. The publishing workflow was not run.
+- Live scanners and external SQL services were outside this validation.
+
 # Release validation — 0.6.9 (2026-12-12)
 
 - Go 1.27.5: module update, checksum verification, full application tests, and vet passed.

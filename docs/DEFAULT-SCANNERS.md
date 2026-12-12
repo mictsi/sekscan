@@ -1,4 +1,4 @@
-# Default source scanners — 0.6.9
+# Default source scanners — 0.6.10
 
 ## Go applicability
 

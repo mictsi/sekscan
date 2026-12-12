@@ -8,7 +8,7 @@ searchable reports. Run it against a directory, a built image, a GitHub reposito
 or a batch of projects. Store results locally in SQLite or share history through
 PostgreSQL or Microsoft SQL Server.
 
-**Current source: 0.6.5-preview.** This source package is not a verified production
+**Current source: 0.6.10.** This source package is not a verified production
 binary distribution. It contains no scanner executables or vulnerability databases.
 See [validation and limitations](TESTING.md) before deployment. Production dependencies
 must be resolved and reviewed on a connected machine before publishing a release.
@@ -23,7 +23,7 @@ must be resolved and reviewed on a connected machine before publishing a release
 |---|---|
 | Inventory and SBOMs | Syft package inventory, CycloneDX JSON, SPDX JSON, and native Syft JSON |
 | Vulnerabilities | Grype matches packages to known advisories; optional secondary Trivy vulnerability analysis |
-| Source and configuration checks | gosec, govulncheck, Gitleaks, Trivy, actionlint, zizmor, and Hadolint run where applicable |
+| Source and configuration checks | gosec, govulncheck, Gitleaks, Trivy, actionlint, zizmor, Hadolint, and KICS run where applicable |
 | Application license policy | Application dependencies are evaluated against configured license rules; OS licenses are excluded from the application gate |
 | Reports | Self-contained HTML, normalized JSON, SARIF, JUnit, Markdown, and policy decisions |
 | Project history | Project-first navigation, pagination, filtering, trends, and comparisons between two runs |
@@ -41,18 +41,32 @@ version information are in [third_party](third_party) and [the UI guide](docs/UI
 
 ## Quick start
 
+For native Linux lifecycle management, edit `.env` (see `.env.example`), then run:
+
+```sh
+./run.sh build
+./run.sh start
+./run.sh logs
+./run.sh stop
+```
+
+`run.sh` also supports `restart`, `status`, `clean`, and `cli`. Settings, storage
+credentials, workspace paths, and the dashboard port come from `.env`.
+`clean` preserves scan data and scanner caches. See [native launcher](docs/RUNNING.md).
+
+
 ### Get the application
 
 Use a platform ZIP attached to a reviewed release, when available, and check its
 SHA-256 against that release's `SHA256SUMS.txt`. Extract the **whole directory**.
 Linux/macOS extractors may require `chmod +x sekscan` afterward.
 
-The release builder supports Linux x86-64/ARM64, Windows x86-64/ARM64, and macOS
+The release builder supports Linux x86-64/ARM64 and macOS
 Intel/Apple Silicon. Scanner distribution and native-library compatibility must
 also be verified for the machine used; a cross-compiled executable does not prove
 that every scanner works on that platform.
 
-To build this source preview, use the Go toolchain selected in `go.mod` on a
+To build this source package, use the Go toolchain selected in `go.mod` on a
 connected machine:
 
 ```bash
@@ -60,26 +74,9 @@ bash scripts/build.sh
 ./sekscan version
 ```
 
-The source declares `go 1.26.0` and selects `go1.27.1`. The bootstrap script resolves
-dependencies, runs tests/vet, and builds `./sekscan`. This preview has no fabricated
-`go.sum`: review and commit the resolved `go.mod` and `go.sum` before tagging a
-release. Do not disable Go module checksum verification.
-
-Windows PowerShell, from the source directory:
-
-```powershell
-go mod tidy
-if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
-go mod verify
-if ($LASTEXITCODE -ne 0) { throw 'Module verification failed' }
-go test ./...
-if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
-go vet ./...
-if ($LASTEXITCODE -ne 0) { throw 'Vet failed' }
-$env:CGO_ENABLED = '0'
-go build -trimpath -o sekscan.exe ./cmd/sekscan
-if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-```
+The source declares `go 1.26.0` and selects `go1.27.5`. The bootstrap script resolves
+dependencies, runs tests/vet, and builds `./sekscan`. Production dependencies and their checksums are recorded in
+`go.mod` and `go.sum`; review dependency changes before tagging a release. Do not disable Go module checksum verification.
 
 ### Prepare once, then scan
 
@@ -102,13 +99,6 @@ From the extracted application directory:
 ./sekscan serve --home ./workspace
 ```
 
-On Windows, substitute `.\sekscan.exe` for `./sekscan`, for example:
-
-```powershell
-.\sekscan.exe scan 'dir:C:\work\payments-api' --project payments-api --home .\workspace --out .\security-report
-.\sekscan.exe serve --home .\workspace
-```
-
 **`--home` selects tools, caches, logs, and history—not the directory being scanned.**
 Use the same workspace and configuration for preparation and scanning. Run `serve`
 separately even when the scan returns a policy failure; do not chain it with `&&`.
@@ -122,6 +112,7 @@ separately even when the scan returns a policy failure; do not chain it with `&&
 | Trivy | Secrets, misconfiguration, and license evidence | Supported filesystem/image inputs | `config/trivy.yaml` |
 | Gitleaks | Secrets in the current files | Directory/rootfs snapshots; not Git history | Generated redacting configuration or reviewed override |
 | actionlint | GitHub Actions syntax and expressions | Selected workflow files | `config/actionlint.yaml` |
+| KICS | Infrastructure-as-code misconfigurations | Selected local IaC candidates | Optional trusted JSON/YAML configuration |
 | Hadolint | Dockerfile/Containerfile checks | Discovered Dockerfiles and name variants | `config/hadolint.yaml` |
 | zizmor | GitHub workflow/action security | Discovered workflow/action YAML | Built-in offline audits; explicit extension for other settings |
 | govulncheck | Go dependency vulnerabilities informed by call analysis | Selected modules with module-owned Go source | Managed Go SDK, dependency cache, and local vulnerability DB |
@@ -136,6 +127,10 @@ General multi-language SAST is not bundled after Semgrep removal; an external
 SARIF analyzer can be configured separately. Go source analysis remains available.
 Build constraints, file-size limits, and exclusions can limit coverage. Trivy's
 secondary vulnerability scanner is disabled by default to reduce overlap.
+
+KICS runs as a standalone executable with local queries and libraries; no Docker or
+Checkmarx account is needed. Its default version is pinned to 2.1.20, which publishes
+native binaries and rule assets for all four release targets. See [KICS integration](docs/KICS.md).
 
 See [default scanner behavior](docs/DEFAULT-SCANNERS.md) and [extension contracts](docs/EXTENSIONS.md).
 
@@ -214,7 +209,7 @@ See [the batch guide](docs/BATCH.md) and [canonical schema](schema/batch.schema.
 ## Configuration
 
 `sekscan.json` is strict JSON; unknown fields are rejected. Local discovery checks
-explicit `--config`, `SEKSCAN_CONFIG`, the current directory, then the executable's
+explicit `--config`, `SEKSCAN_CONFIG`, then the executable's
 directory. `--home` confines discovery to that workspace. `--no-config` disables it.
 Configuration from an independently supplied target directory is **not** loaded implicitly.
 
@@ -422,9 +417,9 @@ GitHub release for the tag. The workflow builds the event's exact tagged commit,
 not the default branch or whichever commit is latest later.
 
 The canonical target list is [`scripts/release/targets.json`](scripts/release/targets.json).
-Both packaging and publication validation consume that file, including Windows ARM64.
+Both packaging and publication validation consume that file, for Linux and macOS.
 
-Each release gets six platform ZIPs, a source ZIP, documentation, `release.json`,
+Each release gets four platform ZIPs, a source ZIP, documentation, `release.json`,
 `release-source.json`, and `SHA256SUMS.txt`. Tests and packaging must finish before
 the publication job starts. Binaries and archive names take their version from the
 tag, with an optional leading `v` removed. Existing nonmatching assets are never
@@ -439,7 +434,7 @@ process for immutable releases instead. See [release workflow details](docs/RELE
 For an explicit local build after dependency review:
 
 ```bash
-bash scripts/build-release.sh --version 0.6.5-preview --targets all
+bash scripts/build-release.sh --version 0.6.10 --targets all
 ```
 
 The ZIPs contain sekscan and documentation, **not predownloaded scanner runtimes or
