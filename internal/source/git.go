@@ -28,7 +28,7 @@ func (c *Client) git(ctx context.Context, dir string, args ...string) ([]byte, e
 	cmd.Dir = dir
 	for _, env := range os.Environ() {
 		key := strings.SplitN(env, "=", 2)[0]
-		if !strings.HasPrefix(key, "GIT_") && key != "GITHUB_TOKEN" && key != "GH_TOKEN" {
+		if !strings.HasPrefix(key, "SEKSCAN_REGISTRY_") && !strings.HasPrefix(key, "GIT_") && key != "GITHUB_TOKEN" && key != "GH_TOKEN" {
 			cmd.Env = append(cmd.Env, env)
 		}
 	}

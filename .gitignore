@@ -30,3 +30,5 @@ __pycache__/
 
 /.run-settings.json
 /.run-settings.json.tmp
+.sekscan-backups/
+/registry-reports/

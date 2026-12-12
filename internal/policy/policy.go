@@ -2,6 +2,7 @@ package policy
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -51,6 +52,7 @@ func LicenseFindings(components []model.Component, p config.LicensePolicy) []mod
 		decision := "pass"
 		reason := "License expression satisfies configured policy"
 		values := map[string]string{}
+		declared, detected := map[string]bool{}, map[string]bool{}
 		invalid := false
 		for _, e := range c.Licenses {
 			d, canonical, err := EvaluateExpression(e.Expression, p)
@@ -58,6 +60,12 @@ func LicenseFindings(components []model.Component, p config.LicensePolicy) []mod
 				invalid = true
 			}
 			values[canonical] = d
+			switch e.Kind {
+			case "metadata", "declared":
+				declared[canonical] = true
+			case "detected":
+				detected[canonical] = true
+			}
 		}
 		switch {
 		case c.Scope == "unknown":
@@ -75,14 +83,10 @@ func LicenseFindings(components []model.Component, p config.LicensePolicy) []mod
 		case len(values) > 1:
 			rule = "license-evidence-ambiguous"
 			decision = p.Conflict
-			reason = "Multiple license expressions were reported; their AND/OR relationship is not established"
-			kinds := map[string]bool{}
-			for _, e := range c.Licenses {
-				kinds[e.Kind] = true
-			}
-			if kinds["detected"] && (kinds["metadata"] || kinds["declared"]) {
+			reason = "Multiple expressions were reported without an explicit AND or OR relationship"
+			if len(detected) > 0 && len(declared) > 0 && !maps.Equal(detected, declared) {
 				rule = "license-evidence-conflict"
-				reason = "Detected license text and package metadata contain different expressions; human review required"
+				reason = "Detected license text and package metadata report different expressions"
 			}
 		default:
 			for _, v := range values {
@@ -94,12 +98,15 @@ func LicenseFindings(components []model.Component, p config.LicensePolicy) []mod
 		}
 		c.LicenseDecision = decision
 		c.LicenseReason = reason
-		if decision == "pass" {
+		// Keep disagreements visible even when the policy permits them.
+		if decision == "pass" && rule != "license-evidence-conflict" && rule != "license-evidence-ambiguous" {
 			continue
 		}
 		severity := "medium"
 		if decision == "fail" {
 			severity = "high"
+		} else if decision == "pass" {
+			severity = "info"
 		}
 		observations := []model.Observation{}
 		seen := map[string]bool{}

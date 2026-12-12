@@ -110,11 +110,12 @@ With no report directory, the starting page is **Security portfolio / Dashboard*
 It shows all projects with history in the configured namespace, regardless of a
 configured default scan project. Use the Projects tab for the paginated directory
 and All runs for the paginated cross-project list. Select a project for its separate
-Dashboard, Runs and Dependencies tabs. Open a run for findings, licenses, components, and coverage.
+Dashboard, Runs, Dependencies and License conflicts tabs. Open a run for findings, licenses, components, and coverage.
 Stored report pages share the same design and link back to the project. Supplying an
 explicit report directory retains the standalone report-server behavior.
 
-The server remains loopback-only, read-only, and protected by Host/Origin checks.
+History routes are read-only and protected by loopback, Host and Origin checks.
+The [local settings editor](RUNNING.md#settings-editor) requires a private key.
 It has no multi-user sign-in, role-based authorization, or cross-team access policy.
 A namespace restricts application queries but is not a database security boundary.
 
@@ -169,6 +170,54 @@ and increment `page` to collect more rows. `matching_projects` counts distinct
 projects across all pages. When a package search finds multiple versions,
 `top_versions` lists up to eight package, ecosystem and version combinations
 ranked by project count. Results can change between requests as scans arrive.
+
+## License conflict reports
+
+Open **License conflicts** in the portfolio or an individual project. Choose a
+package to see its version, file locations, scanner evidence, and decision in
+the original scan. The project link keeps the current filters. **Download page
+(JSON)** includes the evidence for the displayed page. In a single report,
+**Application licenses → License issue** filters the table and CSV export.
+
+| Filter | What it includes |
+|---|---|
+| Violations and conflicts (default) | The union of the next three rows. A finding that fails policy and has conflicting evidence appears once and contributes to both counts. |
+| Policy violation | A current license finding whose final decision is `fail`, after baseline handling and exceptions. |
+| Evidence conflict | Detected license text and package metadata report different sets of license expressions for one component. |
+| Ambiguous evidence | Multiple expressions were reported without a clear AND or OR relationship. One explicit expression such as `MIT OR ISC` stays together. |
+| Other reviews | Remaining `review` findings, such as missing evidence, uncertain scope, invalid expressions or unlisted licenses. The count shown beside the link includes all such reviews in the selected scans before text filtering. |
+
+The default `policy.fail_on_review` setting can block a scan even with zero
+explicit policy violations. Accepted exceptions and findings allowed by
+`policy.only_new` keep their final decisions. Recorded evidence disagreements
+remain visible with those decisions. New scans also record informational
+findings when `policy.licenses.conflict` is set to `pass`. Existing history
+keeps the findings originally recorded. Operating-system components and
+resolved findings are excluded.
+
+The report uses each scan's own configuration. It does not determine legal
+compatibility or infer a project's licensing obligations. Inspect the sources
+and review the relevant policy before acting on a result.
+
+```bash
+./sekscan history licenses --home ./workspace
+./sekscan history licenses --home ./workspace --project payments-api --issue policy
+./sekscan history licenses --home ./workspace --issue conflict --q MIT --json
+./sekscan history licenses --home ./workspace --issue review --page-size 100 --page 1 --json
+```
+
+The CLI and `GET /api/licenses` accept `issue` values `all`, `policy`, `conflict`,
+`ambiguous` and `review`. The case-insensitive `q` filter matches a project,
+package, version, ecosystem, package URL, rule ID or license expression.
+Project, branch and target kind narrow the scan selection before the latest
+scan is chosen. Text and issue filters apply afterward. Date and status
+filters are rejected to prevent an older result from replacing a newer one.
+
+Check the warnings for incomplete scans, scans older than seven days and
+scans without recorded application license decisions. License checks are
+enabled by default through `checks.licenses`. Inventory-only scans, disabled
+checks and scans without application packages can all leave this report
+without decisions. SBOM-only scans rely on evidence in the supplied SBOM.
 
 ## Portfolio dashboard (0.5)
 
@@ -343,6 +392,7 @@ sensitive. `history trends --json` returns a bounded `points` array plus
 
 ```text
 GET /api/projects?page=1&page_size=25&q=payments
+GET /api/licenses?project=payments-api&issue=conflict&page=1&page_size=25
 GET /api/scans?project=payments-api&page=2&page_size=25&branch=main&kind=dir
 GET /api/trends?project=payments-api&trend_limit=100&from=2026-09-01&to=2026-09-30
 GET /api/compare?base=BASE_ID&head=HEAD_ID&view=findings&page=1&page_size=25&change=new

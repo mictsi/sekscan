@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"sekscan/internal/images"
 	"sekscan/internal/model"
 )
 
@@ -18,7 +19,7 @@ func HasTargetPrefix(input string) bool {
 
 func validTargetKind(kind string) bool {
 	switch kind {
-	case "dir", "rootfs", "image", "docker-archive", "oci-archive", "oci-layout", "sbom":
+	case "dir", "rootfs", "docker", "registry", "image", "docker-archive", "oci-archive", "oci-layout", "sbom":
 		return true
 	default:
 		return false
@@ -38,9 +39,13 @@ func ParseTarget(input string) (model.Target, error) {
 		return model.Target{}, fmt.Errorf("invalid scan target")
 	}
 	t := model.Target{Kind: kind, Value: value, Identity: value}
-	if kind == "image" {
-		if strings.HasPrefix(value, "-") || strings.Contains(value, "://") || strings.ContainsAny(value, " \t") {
-			return t, fmt.Errorf("image must be an OCI image reference without embedded credentials or URL scheme")
+	if kind == "image" || kind == "docker" || kind == "registry" {
+		if _, err := images.Registry(value); err != nil {
+			return model.Target{}, err
+		}
+		if kind != "image" {
+			t.Kind = "image"
+			t.ImageSource = kind
 		}
 		return t, nil
 	}

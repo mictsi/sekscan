@@ -10,16 +10,44 @@
   let report = JSON.parse($('report-data').textContent);
   let state = {view:'overview',page:0,sort:'severity',direction:-1};
   const viewSettings = new Map();
-  let filtered = [], columns = [], componentIndex = new Map();
+  let filtered = [], columns = [], componentIndex = new Map(), licenseIndex = new Map();
   let pageSize = 25;
-  const controls = ['search','category','severity','scope','decision','engine','baseline','fix'];
+  const controls = ['search','category','severity','scope','decision','engine','baseline','fix','license-issue'];
   const normalize = v => String(v || '').toLowerCase();
   const at = array => Array.isArray(array) ? array : [];
+  const licenseLabels = {policy:'Policy violation',conflict:'Evidence conflict',ambiguous:'Ambiguous evidence',review:'Other review'};
+  let licenseSummary = '';
+  function indexLicenses() {
+    // Use the effective decision after exceptions and baseline handling.
+    licenseIndex = new Map();
+    const counts = {policy:0,conflict:0,ambiguous:0,review:0};
+    for (const f of report.findings) {
+      if (f.category!=='license' || f.scope==='operating-system' || !componentIndex.has(f.component_id)) continue;
+      const issues = [];
+      if (f.decision==='fail') issues.push('policy');
+      if (f.rule_id==='license-evidence-conflict') issues.push('conflict');
+      if (f.rule_id==='license-evidence-ambiguous') issues.push('ambiguous');
+      if (!issues.length && f.decision==='review') issues.push('review');
+      issues.forEach(key=>counts[key]++);
+      licenseIndex.set(f.component_id,{finding:f,issues});
+    }
+    const select=$('license-issue');
+    clear(select);
+    select.append(new Option('All components',''),new Option('Violations and conflicts','all'));
+    for (const [key,label] of Object.entries(licenseLabels)) select.append(new Option(label+' ('+counts[key]+')',key));
+    licenseSummary=report.components.some(c=>c.scope==='application' && c.license_decision)
+      ? counts.policy+' policy violations · '+counts.conflict+' evidence conflicts · '+counts.ambiguous+' ambiguous · '+counts.review+' other reviews. Counts can overlap.'
+      : 'No application license decisions were recorded. Verify scan coverage before drawing conclusions.';
+    if (report.fail_on_review && [...licenseIndex.values()].some(entry=>entry.finding.decision==='review')) {
+      licenseSummary+=' This scan blocks on unresolved reviews.';
+    }
+  }
   const fieldValue = (row, key) => {
+    if (key === 'issue') return (licenseIndex.get(row.id)?.issues||[]).map(k=>licenseLabels[k]).join(' / ');
     if (key === 'engine') return at(row.observations).map(x=>x.engine).join(', ');
     if (key === 'license') return at(row.licenses).map(x=>x.expression).join(' / ') || 'Unknown';
     if (key === 'fix') return at(row.fixed_versions).join(', ') || 'Not reported';
-    if (key === 'decision') return row.decision || row.license_decision || 'not evaluated';
+    if (key === 'decision') return row.decision || licenseIndex.get(row.id)?.finding.decision || row.license_decision || 'not evaluated';
     return row[key] || '';
   };
   function fillSelect(id, values) {
@@ -29,12 +57,13 @@
   function initialize() {
     if (report.schema_version !== '1.0' || !Array.isArray(report.findings) || !Array.isArray(report.components) || !Array.isArray(report.engines)) throw new Error('Unsupported report schema');
     componentIndex=new Map(report.components.map(c=>[c.id,c]));
+    indexLicenses();
     const rows=report.findings.concat(at(report.resolved));
     fillSelect('category',rows.map(f=>f.category)); fillSelect('severity',rows.map(f=>f.severity));
     fillSelect('scope',['application','operating-system','unknown']);
     fillSelect('decision',['pass','fail','review','accepted','excluded']); fillSelect('engine',report.engines.map(e=>e.name));
     fillSelect('baseline',['new','existing','resolved']);
-    $('target-description').textContent=(report.project_key?report.project_key+' · ':'')+(report.target.kind || 'target')+' / '+report.target.value;
+    $('target-description').textContent=(report.project_key?report.project_key+' · ':'')+(report.target.image_source || report.target.kind || 'target')+' / '+report.target.value+(report.target.platform?' · '+report.target.platform:'');
     $('report-id').textContent='SCAN '+report.id.slice(0,12).toUpperCase();
     const status=badge(report.status); status.id='status'; $('status').replaceWith(status);
     $('run-time').textContent=new Date(report.finished_at).toLocaleString();
@@ -76,6 +105,13 @@
   }
   function renderHealth() {
     clear($('health-cards'));
+    if(report.target.image_source){
+      const card=el('article',undefined,'health-card');
+      card.append(el('h2','Container image'));
+      keyValues(card,[['Source',report.target.image_source],['Reference',report.target.value],
+        ['Platform',report.target.platform||'Docker default'],['Identity',report.target.identity]]);
+      $('health-cards').append(card);
+    }
     report.engines.forEach(e=>{
       const card=el('article',undefined,'health-card'), h=el('h2',e.name);
       h.append(badge(e.status));
@@ -109,6 +145,11 @@
     return report.findings;
   }
   function matches(row) {
+    const issue=$('license-issue').value;
+    if(state.view==='licenses' && issue) {
+      const issues=licenseIndex.get(row.id)?.issues || [];
+      if(issue==='all' ? !issues.some(k=>k!=='review') : !issues.includes(issue)) return false;
+    }
     const query=normalize($('search').value);
     if(query && !normalize(JSON.stringify(row)).includes(query)) return false;
     for(const key of ['category','severity','scope','decision','baseline']) {
@@ -132,10 +173,12 @@
     const health=state.view==='health', isComponent=state.view==='components'||state.view==='licenses';
     $('health-section').hidden=!health;$('data-section').hidden=health||state.view==='overview';$('overview-panels').hidden=state.view!=='overview';$('metrics').hidden=state.view!=='overview';$('coverage-banner').hidden=report.complete&&!['overview','health'].includes(state.view);
     ['category','severity','baseline','fix'].forEach(id=>{$(id).hidden=isComponent;$(id).closest('.sk-field').hidden=isComponent;});
+    $('license-issue').closest('.sk-field').hidden=state.view!=='licenses';
     if(health)return;
     columns=isComponent ? [['name','Component'],['version','Version'],['ecosystem','Ecosystem'],['scope','Scope'],['license','License evidence'],['decision','Policy']] : [['severity','Severity'],['rule_id','Finding'],['package','Package / location'],['category','Category'],['fix','Reported fix'],['decision','Policy'],['baseline','Change']];
+    if(state.view==='licenses')columns.push(['issue','License issue']);
     $('table-title').textContent=state.view==='overview'?'Prioritized findings':labels[state.view];
-    $('table-subtitle').textContent=state.view==='licenses'?'OS license policy is excluded. Different license expressions require evidence review.':isComponent?'Inspect packages, locations, license evidence, and ownership classification.':'Inspect a finding to see evidence, fixes, and policy decisions.';
+    $('table-subtitle').textContent=state.view==='licenses'?licenseSummary:isComponent?'Inspect packages, locations, license evidence, and ownership classification.':'Inspect a finding to see evidence, fixes, and policy decisions.';
     filtered=currentRows().filter(matches).sort((a,b)=>{let x=fieldValue(a,state.sort),y=fieldValue(b,state.sort);if(state.sort==='severity'){x=rank[x]||0;y=rank[y]||0;return (x-y)*state.direction;}return String(x).localeCompare(String(y))*state.direction;});
     const pages=Math.max(1,Math.ceil(filtered.length/pageSize));state.page=Math.min(state.page,pages-1);
     clear($('table-head'));const head=el('tr');columns.forEach(([key,title])=>{const th=el('th'),button=el('button',title+(key===state.sort?(state.direction>0?' ↑':' ↓'):''));button.addEventListener('click',()=>{if(state.sort===key)state.direction*=-1;else{state.sort=key;state.direction=1;}render();});th.setAttribute('scope','col');if(key===state.sort)th.setAttribute('aria-sort',state.direction>0?'ascending':'descending');th.append(button);head.append(th);});$('table-head').append(head);
@@ -154,7 +197,16 @@
   function section(title,text,pre=false) {const s=el('section',undefined,'detail-section');s.append(el('h3',title),el(pre?'pre':'p',text));$('detail-body').append(s);return s;}
   function showDetail(row,isComponent) {
     $('detail-title').textContent=isComponent?row.name:row.title;$('detail-category').textContent=isComponent?'COMPONENT EVIDENCE':row.category;clear($('detail-body'));
-    if(isComponent){keyValues($('detail-body'),[['Version',row.version],['Ecosystem',row.ecosystem],['Package URL',row.purl],['Scope',row.scope],['Scope evidence',row.scope_reason],['License decision',row.license_decision],['Policy reason',row.license_reason]]);section('License evidence',JSON.stringify(at(row.licenses),null,2),true);}
+    if(isComponent){
+      const f=licenseIndex.get(row.id)?.finding;
+      const fields=[['Version',row.version],['Ecosystem',row.ecosystem],['Package URL',row.purl],['Scope',row.scope],['Scope evidence',row.scope_reason],
+        ['License decision',f?.decision||row.license_decision],['Policy reason',f?.decision_reason||row.license_reason]];
+      if(f)fields.push(['License rule',f.rule_id]);
+      if(f?.exception)fields.push(['Exception',f.exception]);
+      if(f && row.license_decision && f.decision!==row.license_decision)fields.push(['Original decision',row.license_decision],['Original reason',row.license_reason]);
+      keyValues($('detail-body'),fields);
+      section('License evidence',JSON.stringify(at(row.licenses),null,2),true);
+    }
     else {
       keyValues($('detail-body'),[['Rule',row.rule_id],['Severity',row.severity],['Decision',row.decision],['Policy reason',row.decision_reason],['Package',row.package],['Version',row.version],['Scope',row.scope],['Baseline',row.baseline],['Exception',row.exception],['Fingerprint',row.fingerprint]]);
       section('Description',row.description||'No additional description.');section('Reported fixed versions',at(row.fixed_versions).join(', ')||'No fix was reported by the scanner.');section('Scanner observations',JSON.stringify(at(row.observations),null,2),true);
@@ -187,7 +239,7 @@
   window.addEventListener('hashchange',()=>{const view=location.hash.slice(1);if(labels[view]&&view!==state.view)selectView(view);});
   initialize();
   // Only open a deep link for the initial stored report, never a later file import.
-  if(state.view==='components' && document.querySelector('[data-history-project]')){
+  if(['components','licenses'].includes(state.view) && document.querySelector('[data-history-project]')){
     const selected=componentIndex.get(new URLSearchParams(location.search).get('component'));
     if(selected){
       $('search').value=selected.name||'';

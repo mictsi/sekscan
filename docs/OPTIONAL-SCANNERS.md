@@ -23,9 +23,9 @@ selects three OSV ecosystems and leaves the rest of the scanner suite unchanged.
 }
 ```
 
-With the native launcher, set the same keys in `SEKSCAN_SETTINGS_JSON` in
-`.env` when you use inline settings. If `SEKSCAN_CONFIG_FILE` is set, edit that
-file instead. Keep existing project, storage, policy and other settings.
+With the native launcher, edit these keys in **Settings → Edit JSON**,
+`.run-settings.json`, or the existing file selected by `SEKSCAN_CONFIG_FILE`.
+Keep existing project, storage, policy and other settings.
 
 ```sh
 ./run.sh cli prepare --yes

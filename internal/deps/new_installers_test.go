@@ -18,10 +18,10 @@ import (
 )
 
 func TestManagedReleaseInstallAndTampering(t *testing.T) {
-	for _, name := range []string{"hadolint", "zizmor", "shellcheck", "sbomqs", "osv-scanner"} {
+	for _, name := range []string{"hadolint", "zizmor", "shellcheck", "sbomqs", "osv-scanner", "crane"} {
 		t.Run(name, func(t *testing.T) {
 			blob := []byte("portable binary fixture")
-			if name == "zizmor" || name == "sbomqs" {
+			if name == "zizmor" || name == "sbomqs" || name == "crane" {
 				blob = tarArchive(t, []string{name}, 0)
 			} else if name == "shellcheck" {
 				blob = tarArchive(t, []string{"shellcheck-v1.2.3/shellcheck"}, 0)
@@ -42,7 +42,7 @@ func TestManagedReleaseInstallAndTampering(t *testing.T) {
 						hash = strings.Repeat("0", 64)
 					}
 					assets := []Asset{{Name: asset, URL: base + "/asset", Digest: "sha256:" + hash}}
-					manifest := map[string]string{"hadolint": "checksums.sha256", "sbomqs": "checksums.txt", "osv-scanner": "osv-scanner_SHA256SUMS"}[name]
+					manifest := map[string]string{"hadolint": "checksums.sha256", "sbomqs": "checksums.txt", "crane": "checksums.txt", "osv-scanner": "osv-scanner_SHA256SUMS"}[name]
 					if manifest != "" {
 						assets = append(assets, Asset{Name: manifest, URL: base + "/checksums"})
 					}
@@ -83,6 +83,8 @@ func TestManagedReleaseInstallAndTampering(t *testing.T) {
 
 func TestStandaloneReleaseAssetNames(t *testing.T) {
 	for _, tc := range []struct{ name, platform, arch, want string }{
+		{"crane", "linux", "amd64", "go-containerregistry_Linux_x86_64.tar.gz"},
+		{"crane", "darwin", "arm64", "go-containerregistry_Darwin_arm64.tar.gz"},
 		{"shellcheck", "darwin", "arm64", "shellcheck-v1.2.3.darwin.aarch64.tar.gz"},
 		{"shellcheck", "linux", "amd64", "shellcheck-v1.2.3.linux.x86_64.tar.gz"},
 		{"osv-scanner", "darwin", "amd64", "osv-scanner_darwin_amd64"},

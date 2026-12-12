@@ -79,27 +79,27 @@
 .version-breakdown a { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .75rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--sk-radius-sm); font-size: .875rem; text-decoration: none; overflow-wrap: anywhere; }
 .version-breakdown a:hover { background: var(--sk-color-surface-hover); border-color: var(--accent); }
 .version-breakdown strong { color: var(--text); font-size: .75rem; }
-#dependencies-table { min-inline-size: 46rem; table-layout: fixed; }
-#dependencies-table th { white-space: normal; }
-#dependencies-table th:nth-child(2) { width: 16%; }
-#dependencies-table th:nth-child(4) { width: 24%; }
-#dependencies-table summary { font-size: .75rem; min-block-size: 1.25rem; }
-#dependencies-table code { font-size: .8125rem; }
-#dependencies-table .dependency-version { font-weight: 600; font-size: .875rem; }
-#dependencies-table .badge { font-size: .75rem; }
-#dependencies-table .empty { white-space: normal; }
-#dependencies-table:has(.empty) { min-inline-size: 0; }
+:is(#dependencies-table, #licenses-table) { min-inline-size: 46rem; table-layout: fixed; }
+:is(#dependencies-table, #licenses-table) th { white-space: normal; }
+:is(#dependencies-table, #licenses-table) th:nth-child(2) { width: 16%; }
+:is(#dependencies-table, #licenses-table) th:nth-child(4) { width: 24%; }
+:is(#dependencies-table, #licenses-table) summary { font-size: .75rem; min-block-size: 1.25rem; }
+:is(#dependencies-table, #licenses-table) code { font-size: .8125rem; }
+:is(#dependencies-table, #licenses-table) .dependency-version { font-weight: 600; font-size: .875rem; }
+:is(#dependencies-table, #licenses-table) .badge { font-size: .75rem; }
+:is(#dependencies-table, #licenses-table) .empty { white-space: normal; }
+:is(#dependencies-table, #licenses-table):has(.empty) { min-inline-size: 0; }
 @container (max-width: 45.999rem) {
-  #dependencies-table { display: block; min-inline-size: 0; }
-  #dependencies-table thead { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
-  #dependencies-table tbody { display: block; }
-  #dependencies-table tr {
+  :is(#dependencies-table, #licenses-table) { display: block; min-inline-size: 0; }
+  :is(#dependencies-table, #licenses-table) thead { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
+  :is(#dependencies-table, #licenses-table) tbody { display: block; }
+  :is(#dependencies-table, #licenses-table) tr {
     display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     gap: .5rem .75rem; padding: var(--sk-table-row-padding) 1rem; border-block-end: 1px solid var(--border);
   }
-  #dependencies-table td { min-inline-size: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
-  #dependencies-table td:nth-child(n+3), #dependencies-table .empty { grid-column: 1 / -1; }
-  #dependencies-table td:not(.empty)::before {
+  :is(#dependencies-table, #licenses-table) td { min-inline-size: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  :is(#dependencies-table, #licenses-table) td:nth-child(n+3), :is(#dependencies-table, #licenses-table) .empty { grid-column: 1 / -1; }
+  :is(#dependencies-table, #licenses-table) td:not(.empty)::before {
     display: block; color: var(--muted); font-size: .75rem; font-weight: 400;
   }
   #dependencies-table td:nth-child(1):not(.empty)::before { content: "Dependency"; }
@@ -107,4 +107,12 @@
   #dependencies-table td:nth-child(3)::before { content: "Project"; }
   #dependencies-table td:nth-child(4)::before { content: "Location"; }
   #dependencies-table td:nth-child(5)::before { content: "Latest scan (UTC)"; }
+  #licenses-table td:nth-child(1):not(.empty)::before { content: "Package"; }
+  #licenses-table td:nth-child(2)::before { content: "Decision"; }
+  #licenses-table td:nth-child(3)::before { content: "Project"; }
+  #licenses-table td:nth-child(4)::before { content: "License evidence"; }
+  #licenses-table td:nth-child(5)::before { content: "Reason"; }
 }
+#licenses-table td { overflow-wrap: anywhere; }
+#licenses-table td > div + div { margin-block-start: .625rem; }
+#licenses-table .badge { white-space: normal; }

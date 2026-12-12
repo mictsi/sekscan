@@ -100,7 +100,7 @@ func writeFixture(t *testing.T, root, name, contents string) {
 func releaseFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, name := range []string{"README.md", "TESTING.md", "CHANGELOG.md", "go.mod", "go.sum", "examples/workspace-sekscan.json", "docs/SECURITY.md", "third_party/SekuraDesignMCP-LICENSE", "schema/sqlite.sql", "internal/workspace/defaults/syft.yaml", "cmd/sekscan/main.go", "testdata/fixture.json"} {
+	for _, name := range []string{"run.sh", ".env.example", "SOURCE-PACKAGE.json", "README.md", "TESTING.md", "CHANGELOG.md", "go.mod", "go.sum", "examples/workspace-sekscan.json", "docs/SECURITY.md", "third_party/SekuraDesignMCP-LICENSE", "schema/sqlite.sql", "internal/workspace/defaults/syft.yaml", "cmd/sekscan/main.go", "testdata/fixture.json"} {
 		writeFixture(t, root, name, "fixture\n")
 	}
 	template, e := os.ReadFile("README.md.tmpl")
@@ -205,20 +205,22 @@ func TestRuntimeZipContentsAndReproducibility(t *testing.T) {
 }
 func TestSourceArchiveDoesNotIncludeWorkspaceData(t *testing.T) {
 	root := releaseFixture(t)
-	for _, name := range []string{"bin/private", "cache/vulnerability.db", "logs/private.log", "data/history.db", "sekscan.json", "dist/old.zip", "config/password.json"} {
+	for _, name := range []string{".env", ".run-settings.json", ".sekscan-backups/older.json", "bin/private", "cache/vulnerability.db", "logs/private.log", "data/history.db", "sekscan.json", "dist/old.zip", "config/password.json"} {
 		writeFixture(t, root, name, "DO NOT PACKAGE")
 	}
 	dest := filepath.Join(t.TempDir(), "source")
 	if e := populateSource(root, dest); e != nil {
 		t.Fatal(e)
 	}
-	for _, name := range []string{"bin", "cache", "logs", "data", "sekscan.json", "dist", "config"} {
+	for _, name := range []string{".env", ".run-settings.json", ".sekscan-backups", "bin", "cache", "logs", "data", "sekscan.json", "dist", "config"} {
 		if _, e := os.Stat(filepath.Join(dest, name)); !os.IsNotExist(e) {
 			t.Fatal("workspace data copied", name)
 		}
 	}
-	if _, e := os.Stat(filepath.Join(dest, "testdata/fixture.json")); e != nil {
-		t.Fatal("tests would be broken in source package", e)
+	for _, name := range []string{"testdata/fixture.json", "run.sh", ".env.example", "SOURCE-PACKAGE.json"} {
+		if _, e := os.Stat(filepath.Join(dest, name)); e != nil {
+			t.Fatal("missing source package input", name, e)
+		}
 	}
 }
 func TestSymlinksAndChecksumMutation(t *testing.T) {

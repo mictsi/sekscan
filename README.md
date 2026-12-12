@@ -8,7 +8,7 @@ searchable reports. Run it against a directory, a built image, a GitHub reposito
 or a batch of projects. Store results locally in SQLite or share history through
 PostgreSQL or Microsoft SQL Server.
 
-**Current source: 0.6.12.** This source package is not a verified production
+**Current source: 0.6.13.** This source package is not a verified production
 binary distribution. It contains no scanner executables or vulnerability databases.
 See [validation and limitations](TESTING.md) before deployment. Production dependencies
 must be resolved and reviewed on a connected machine before publishing a release.
@@ -108,6 +108,7 @@ separately even when the scan returns a policy failure; do not chain it with `&&
 
 | Tool | Purpose | Default applicability | Native settings |
 |---|---|---|---|
+| crane | Registry image acquisition | Explicit registry targets | Managed executable |
 | Syft | Inventory and SBOM generation | Supported directory/image/archive targets | `config/syft.yaml` |
 | Grype | Dependency and OS-package vulnerabilities | Consumes the inventory from Syft | `config/grype.yaml` |
 | Trivy | Secrets, misconfiguration, and license evidence | Supported filesystem/image inputs | `config/trivy.yaml` |
@@ -141,6 +142,32 @@ Checkmarx account is needed. Its default version is pinned to 2.1.20, which publ
 native binaries and rule assets for all four release targets. See [KICS integration](docs/KICS.md).
 
 See [default scanner behavior](docs/DEFAULT-SCANNERS.md) and [extension contracts](docs/EXTENSIONS.md).
+
+## Local Docker and registry images
+
+Use `docker:` for an existing Docker image or `registry:` for a direct pull
+without a Docker daemon. Each explicit target creates one temporary snapshot.
+The app stays native. No container is started.
+
+```sh
+./run.sh cli deps install syft crane --yes
+./run.sh cli docker:my-service:build-123 --project service-local --inventory-only --offline
+./run.sh cli registry:alpine:3.22 --project alpine --inventory-only --registry-auth anonymous
+./run.sh cli registry:ghcr.io/example/app:v2 --project service-release --inventory-only --registry-auth docker
+```
+
+For a private registry use an existing Docker login or host-scoped credentials
+in the launcher's `.env`. See [authentication, platforms and offline use](docs/IMAGES.md)
+and [image entries in a batch](docs/BATCH.md#image-entries).
+
+Open **Settings → Registries** to configure [registry profiles](docs/IMAGES.md#registry-profiles)
+with separate logins, discover repositories or select specific images.
+Preview the selections before scanning. See [example JSON](examples/registries.json).
+
+```sh
+./run.sh cli registries --plan
+./run.sh cli registries public --image library/alpine:3.22 --inventory-only
+```
 
 ## Targets and reports
 
@@ -310,6 +337,7 @@ See [portability](docs/PORTABLE.md) for complete runtime and database constraint
 ./sekscan serve --home ./workspace --project payments-api
 ./sekscan history projects --home ./workspace --page 1 --page-size 25 --json
 ./sekscan history dependencies --home ./workspace --q lodash --match exact --ecosystem npm --json
+./sekscan history licenses --home ./workspace --project payments-api --json
 ./sekscan history list --home ./workspace --project payments-api --page 2 --page-size 25 --json
 ./sekscan history compare BASE_RUN_ID HEAD_RUN_ID --home ./workspace --project payments-api --out ./comparison.json
 ```
@@ -324,10 +352,20 @@ Versions come from scan evidence and may differ from a deployed application.
 Review incomplete and stale scans before interpreting an empty search. See
 [dependency search and reporting](docs/HISTORY.md#dependency-search-and-reporting).
 
+Open **License conflicts** in the portfolio or a project to see policy failures,
+differences between detected license text and package metadata, and ambiguous
+license declarations. Select a package to inspect the recorded evidence.
+**Other reviews** includes missing license data. In an individual HTML report,
+use **Application licenses → License issue** and export the filtered CSV.
+See [license conflict reports](docs/HISTORY.md#license-conflict-reports).
+
 Portfolio totals use the latest matching run per project, not a sum of all history.
 Incomplete runs are visible and are not treated as clean zero-finding assessments.
 Comparisons preserve coverage warnings; “no longer reported” is not proof of remediation.
-The server is read-only and loopback-only, not an authenticated multi-user platform.
+History is read-only. The loopback dashboard also has a key-protected
+[Settings editor](docs/RUNNING.md#settings-editor). It backs up the active config
+before saving. With `run.sh`, edit `.run-settings.json` or the file selected by
+`SEKSCAN_CONFIG_FILE`. Inline `SEKSCAN_SETTINGS_JSON` seeds a new file once.
 See [the history guide](docs/HISTORY.md).
 
 ## SQLite, PostgreSQL, and SQL Server
@@ -448,7 +486,7 @@ process for immutable releases instead. See [release workflow details](docs/RELE
 For an explicit local build after dependency review:
 
 ```bash
-bash scripts/build-release.sh --version 0.6.12 --targets all
+bash scripts/build-release.sh --version 0.6.13 --targets all
 ```
 
 The ZIPs contain sekscan and documentation, **not predownloaded scanner runtimes or

@@ -1,0 +1,94 @@
+{{define "licenses"}}
+<form class="filters sk-field-row" role="search" aria-label="Filter license conflicts" method="get">
+  <input type="hidden" name="tab" value="licenses">
+  <div class="sk-field">
+    <label class="sk-field__label" for="filter-q">Package, project or license</label>
+    <input class="sk-input sk-field__control" id="filter-q" type="search" name="q" value="{{.Query}}" maxlength="256" placeholder="Package name or SPDX ID" spellcheck="false">
+  </div>
+  <div class="sk-field">
+    <label class="sk-field__label" for="filter-issue">Issue</label>
+    <select class="sk-input sk-field__control" name="issue" id="filter-issue">
+      <option value="all">Violations and conflicts</option>
+      <option value="policy" {{if eq .Issue "policy"}}selected{{end}}>Policy violation</option>
+      <option value="conflict" {{if eq .Issue "conflict"}}selected{{end}}>Evidence conflict</option>
+      <option value="ambiguous" {{if eq .Issue "ambiguous"}}selected{{end}}>Ambiguous evidence</option>
+      <option value="review" {{if eq .Issue "review"}}selected{{end}}>Other reviews</option>
+    </select>
+  </div>
+  {{template "project-filter" .}}
+  <div class="sk-field">
+    <label class="sk-field__label" for="filter-branch">Branch</label>
+    <input class="sk-input sk-field__control" id="filter-branch" name="branch" value="{{.Branch}}" placeholder="All branches" maxlength="256">
+  </div>
+  {{template "kind-filter" .}}
+  {{template "sizes" .}}
+  <div class="sk-field-row__actions"><div class="sk-field-row__action-group">
+    <button type="submit">Search</button>
+    <a class="reset" href="{{.URLPath}}?tab=licenses{{if or .LockedProject (eq .Mode "runs")}}&amp;project={{.Project}}{{end}}">Reset</a>
+  </div></div>
+</form>
+{{if and .Project (not .LockedProject)}}<p class="dependency-scope">Showing <strong>{{.Project}}</strong> · <a href="{{.LicenseScope ""}}">Search all projects</a></p>{{end}}
+{{with .Licenses}}
+<section class="metrics" aria-label="Matching license findings">
+  {{if eq $.Issue "review"}}
+  <article class="metric"><span>Matching reviews</span><strong>{{.Total}}</strong><small>Of {{.OtherReviews}} other reviews in scope</small></article>
+  <article class="metric"><span>Matching projects</span><strong>{{.MatchingProjects}}</strong><small>Of {{.Projects}} scanned in scope</small></article>
+  <article class="metric"><span>Incomplete scans</span><strong>{{.Incomplete}}</strong><small>Across the selected projects</small></article>
+  <article class="metric"><span>Stale scans</span><strong>{{.Stale}}</strong><small>Older than 7 days</small></article>
+  {{else}}
+  <article class="metric"><span>Matching projects</span><strong>{{.MatchingProjects}}</strong><small>Of {{.Projects}} scanned in scope</small></article>
+  <article class="metric"><span>Policy violations</span><strong>{{.Violations}}</strong><small>Failed under the recorded policy</small></article>
+  <article class="metric"><span>Evidence conflicts</span><strong>{{.Conflicts}}</strong><small>Detected text differs from metadata</small></article>
+  <article class="metric"><span>Ambiguous evidence</span><strong>{{.Ambiguous}}</strong><small>Relationship between expressions unclear</small></article>
+  {{end}}
+</section>
+{{if and .OtherReviews (ne $.Issue "review")}}
+<p><a href="{{$.OtherLicenseReviews}}">View other license reviews ({{.OtherReviews}})</a> across the selected scans. Reviews can block a scan when fail-on-review is enabled.</p>
+{{end}}
+{{if .ReviewScans}}
+<div class="notice warning dependency-coverage">
+  <strong>Check scan coverage</strong>
+  <p>{{.Unevaluated}} without application license decisions · {{.Incomplete}} incomplete · {{.Stale}} older than 7 days</p>
+  {{if .Unevaluated}}<p>Verify that license checks were enabled and application packages were detected. Missing decisions leave coverage unknown.</p>{{end}}
+  <details><summary>Inspect scan health for up to 10 projects</summary>
+    <ul>{{range .ReviewScans}}<li><a href="{{scanURL .ScanID .Project}}#health">{{.Project}}</a>{{if .Unevaluated}} · No application license decisions{{end}}{{if .Incomplete}} · Incomplete{{end}}{{if .Stale}} · Stale{{end}}</li>{{end}}</ul>
+  </details>
+</div>
+{{end}}
+{{end}}
+<section class="panel dependency-results">
+  <div class="panel-heading">
+    <div>{{if eq .Issue "review"}}<h2>Other license reviews</h2><small>These reviews block scans when fail-on-review is enabled.</small>{{else}}<h2>License findings</h2><small>Counts can overlap when evidence also fails policy. Each finding appears once.</small>{{end}}</div>
+    <a class="dependency-download" href="{{.LicenseAPI}}" download="license-conflicts-{{.Pager.Number}}.json">Download page (JSON)</a>
+  </div>
+  <div class="scroll" tabindex="0" role="region" aria-label="License findings">
+    <table id="licenses-table" aria-label="Latest license conflicts">
+      <thead><tr><th scope="col">Package</th><th scope="col">Decision</th><th scope="col">Project</th><th scope="col">License evidence</th><th scope="col">Reason</th></tr></thead>
+      <tbody>{{range .Licenses.Items}}
+        <tr>
+          <td><a class="strong" href="{{licenseURL .}}">{{if .Name}}{{.Name}}{{else}}View report{{end}}</a>
+            <small>{{.Ecosystem}} · {{if .Version}}{{.Version}}{{else}}Unknown version{{end}}</small>
+            {{if .Locations}}{{with index .Locations 0}}<small><code>{{.Path}}{{if .Line}}:{{.Line}}{{end}}</code></small>{{end}}{{end}}</td>
+          <td><span class="badge {{.Decision}}">{{if eq .Decision "fail"}}Policy violation{{else}}{{.Decision}}{{end}}</span>
+            {{if eq .RuleID "license-evidence-conflict"}}<small>Evidence conflict</small>{{else if eq .RuleID "license-evidence-ambiguous"}}<small>Ambiguous evidence</small>{{end}}
+            {{if .Exception}}<small>Exception {{.Exception}}</small>{{end}}</td>
+          <td>{{if eq $.Mode "runs"}}<strong>{{.Project}}</strong>{{else}}<a class="strong" href="{{$.LicenseScope .Project}}">{{.Project}}</a>{{end}}
+            <small>{{.Branch}} {{short .Revision}}</small><small><a href="{{scanURL .ScanID .Project}}#licenses">{{scanTime .StartedAt}} UTC</a></small>
+            {{if eq .Status "incomplete"}}<small class="badge incomplete">Incomplete</small>{{end}}</td>
+          <td>{{range .Evidence}}<div><code>{{.Expression}}</code><small>{{.Source}} · {{.Kind}}</small>
+            {{range .Locations}}<small>{{.Path}}{{if .Line}}:{{.Line}}{{end}}</small>{{end}}</div>{{else}}No license evidence{{end}}</td>
+          <td>{{.Reason}}<small><code>{{.RuleID}}</code></small></td>
+        </tr>
+      {{else}}
+        <tr><td class="empty" colspan="5">
+          {{if not .Licenses.Projects}}No scans in this scope. Check the project, branch and target filters.
+          {{else if .Licenses.Total}}This page is empty. <a href="{{.Pager.First}}">Go to the first page</a>.
+          {{else if eq .Licenses.Unevaluated .Licenses.Projects}}No application license decisions were recorded in these scans.
+          {{else}}No matching license findings in the latest scans.{{end}}
+        </td></tr>
+      {{end}}</tbody>
+    </table>
+  </div>
+  {{template "paging" .}}
+</section>
+{{end}}

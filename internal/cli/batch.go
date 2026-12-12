@@ -15,6 +15,7 @@ import (
 
 	"sekscan/internal/batch"
 	"sekscan/internal/config"
+	"sekscan/internal/images"
 	"sekscan/internal/model"
 	"sekscan/internal/report"
 	"sekscan/internal/source"
@@ -24,11 +25,12 @@ import (
 
 type scanMetadataKey struct{}
 type scanMetadata struct {
-	Source   *model.Source
-	BatchID  string
-	Complete bool
-	Warnings []string
-	DenyEnv  []string
+	RegistryCredentials string
+	Source              *model.Source
+	BatchID             string
+	Complete            bool
+	Warnings            []string
+	DenyEnv             []string
 }
 type sourceClientKey struct{} // Source command runner injection for tests.
 
@@ -178,6 +180,7 @@ func batchCommand(ctx context.Context, args []string, out, errOut io.Writer) (in
 	asJSON := f.Bool("json", false, "write the plan or final batch summary as JSON")
 	failFast := f.Bool("fail-fast", false, "stop after the first nonzero scan result")
 	tokenEnv := f.String("token-env", "GITHUB_TOKEN", "environment variable containing a GitHub token")
+	registryAuth := f.String("registry-auth", "", "registry login source: auto, anonymous, env or docker")
 	flags := commandSettings(f)
 	if e := parse(f, args); e != nil {
 		return 0, e
@@ -202,9 +205,15 @@ func batchCommand(ctx context.Context, args []string, out, errOut io.Writer) (in
 	if e != nil {
 		return 0, e
 	}
+	if !images.ValidAuth(*registryAuth) {
+		return 0, fmt.Errorf("registry auth must be auto, anonymous, env or docker")
+	}
 	override := settingsFlags(args, flags)
 	for i := range jobs {
 		jobs[i].Settings = batch.Merge(jobs[i].Settings, override)
+		if jobs[i].ImageSource == "registry" {
+			jobs[i].RegistryAuth = *registryAuth
+		}
 	}
 	if !envName.MatchString(*tokenEnv) {
 		return 0, fmt.Errorf("invalid token environment-variable name")
@@ -224,7 +233,7 @@ func batchCommand(ctx context.Context, args []string, out, errOut io.Writer) (in
 	if *failFast {
 		keepGoing = false
 	}
-	return executeBatch(ctx, c, common, jobs, *dest, *tokenEnv, keepGoing, *asJSON, out, errOut)
+	return executeBatch(ctx, c, common, jobs, *dest, *tokenEnv, keepGoing, *asJSON, out, errOut, nil)
 }
 func githubCommand(ctx context.Context, args []string, out, errOut io.Writer) (int, error) {
 	f := set("github", errOut)
@@ -258,7 +267,7 @@ func githubCommand(ctx context.Context, args []string, out, errOut io.Writer) (i
 	if e != nil {
 		return 0, e
 	}
-	return executeBatch(ctx, c, common, jobs, *dest, *token, true, *asJSON, out, errOut)
+	return executeBatch(ctx, c, common, jobs, *dest, *token, true, *asJSON, out, errOut, nil)
 }
 func configureJob(c config.Config, j batch.Job) config.Config {
 	c.Project.Key = j.Project
@@ -305,7 +314,7 @@ func configureJob(c config.Config, j batch.Job) config.Config {
 	c.Exclude = append([]string{}, c.Exclude...)
 	return c
 }
-func executeBatch(ctx context.Context, c config.Config, common *common, jobs []batch.Job, dest, tokenEnv string, keepGoing, asJSON bool, out, errOut io.Writer) (int, error) {
+func executeBatch(ctx context.Context, c config.Config, common *common, jobs []batch.Job, dest, tokenEnv string, keepGoing, asJSON bool, out, errOut io.Writer, notify func(batchResult)) (int, error) {
 	id := batchID()
 	root, e := filepath.Abs(filepath.Join(dest, id))
 	if e != nil {
@@ -321,14 +330,21 @@ func executeBatch(ctx context.Context, c config.Config, common *common, jobs []b
 	}
 	result := batchResult{Version: 1, ID: id, Namespace: c.Project.Namespace, StartedAt: time.Now().UTC(), Status: "running", Total: len(jobs), Items: make([]batchRun, len(jobs))}
 	for i, j := range jobs {
-		input := j.Path
-		if j.Kind == "github" {
-			input = j.RepoURL
-		}
+		input := j.Source()
 		result.Items[i] = batchRun{Project: j.Project, Kind: j.Kind, Source: input, Ref: j.Ref, Status: "queued", ExitCode: 2}
 	}
 	summaryFile := filepath.Join(root, "batch-results.json")
-	write := func() error { return store.JSON(summaryFile, result) }
+	write := func() error {
+		if err := store.JSON(summaryFile, result); err != nil {
+			return err
+		}
+		if notify != nil {
+			snapshot := result
+			snapshot.Items = append([]batchRun(nil), result.Items...)
+			notify(snapshot)
+		}
+		return nil
+	}
 	if e = write(); e != nil {
 		return 0, e
 	}
@@ -361,7 +377,9 @@ func executeBatch(ctx context.Context, c config.Config, common *common, jobs []b
 			}
 		}
 		output := filepath.Join(root, fmt.Sprintf("%04d-%s", i+1, fileKey(j.Project)))
-		item.ReportDir = filepath.Base(output)
+		if j.PlanError == "" {
+			item.ReportDir = filepath.Base(output)
+		}
 		log.Info("batch project started", "batch_id", id, "project", j.Project, "position", i+1, "total", len(jobs), "kind", j.Kind)
 		runID, revision, code, err := runJob(ctx, jc, common, j, id, output, tokenEnv, progress, errOut)
 		item.RunID, item.Revision, item.ExitCode = runID, revision, code
@@ -417,8 +435,14 @@ func executeBatch(ctx context.Context, c config.Config, common *common, jobs []b
 	return result.ExitCode, e
 }
 func runJob(ctx context.Context, c config.Config, common *common, j batch.Job, id, output, tokenEnv string, out, errOut io.Writer) (runID, revision string, code int, err error) {
-	meta := scanMetadata{BatchID: id, Complete: true, DenyEnv: []string{tokenEnv}}
+	if j.PlanError != "" {
+		return "", "", 2, fmt.Errorf("%s", j.PlanError)
+	}
+	meta := scanMetadata{RegistryCredentials: j.RegistryCredentials, BatchID: id, Complete: true, DenyEnv: []string{tokenEnv}}
 	target := "dir:" + j.Path
+	if j.Kind == "image" {
+		target = j.Source()
+	}
 	branch := ""
 	if j.Kind == "github" {
 		repo, _ := source.ParseRepository(j.RepoURL)
@@ -451,6 +475,12 @@ func runJob(ctx context.Context, c config.Config, common *common, j batch.Job, i
 	}
 	jobCtx := context.WithValue(context.WithValue(ctx, runtimeKey{}, rt), scanMetadataKey{}, meta)
 	args := []string{target, "--project", j.Project, "--out", output}
+	if j.Platform != "" {
+		args = append(args, "--platform", j.Platform)
+	}
+	if j.RegistryAuth != "" {
+		args = append(args, "--registry-auth", j.RegistryAuth)
+	}
 	if revision != "" {
 		args = append(args, "--revision", revision, "--branch", branch)
 	}
@@ -471,15 +501,18 @@ func runJob(ctx context.Context, c config.Config, common *common, j batch.Job, i
 	if e != nil {
 		return "", revision, 2, fmt.Errorf("scan result could not be read")
 	}
+	if j.Kind == "image" && len(r.Engines) > 0 && r.Engines[0].Status == "failed" {
+		return r.ID, revision, code, fmt.Errorf("%s", r.Engines[0].Error)
+	}
 	return r.ID, revision, code, nil
 }
 func failureReport(ctx context.Context, c config.Config, meta scanMetadata, j batch.Job, output string, cause error, common *common, errOut io.Writer) string {
 	now := time.Now().UTC()
-	input := j.Path
-	if j.Kind == "github" {
-		input = j.RepoURL
+	target := model.Target{Kind: "dir", Value: j.Source(), Identity: j.Source()}
+	if j.Kind == "image" {
+		target = model.Target{Kind: "image", Value: j.Image, Identity: j.Image, ImageSource: j.ImageSource, Platform: j.Platform}
 	}
-	r := &model.Report{SchemaVersion: model.SchemaVersion, AppVersion: Version, ID: model.Hash(meta.BatchID, j.Project, now.String())[:24], ProjectKey: j.Project, Namespace: c.Project.Namespace, StartedAt: now, FinishedAt: now, Target: model.Target{Kind: "dir", Value: input, Identity: input}, ConfigHash: c.Hash(), Source: meta.Source, BatchID: meta.BatchID, Components: []model.Component{}, Findings: []model.Finding{}, Resolved: []model.Finding{}, Warnings: []string{"No successful assessment was completed for this entry."}, Engines: []model.EngineRun{{Name: "source", Status: "failed", Required: true, Checks: []string{"source"}, Error: cause.Error()}}}
+	r := &model.Report{SchemaVersion: model.SchemaVersion, AppVersion: Version, ID: model.Hash(meta.BatchID, j.Project, now.String())[:24], ProjectKey: j.Project, Namespace: c.Project.Namespace, StartedAt: now, FinishedAt: now, Target: target, ConfigHash: c.Hash(), Source: meta.Source, BatchID: meta.BatchID, Components: []model.Component{}, Findings: []model.Finding{}, Resolved: []model.Finding{}, Warnings: []string{"No successful assessment was completed for this entry."}, Engines: []model.EngineRun{{Name: "source", Status: "failed", Required: true, Checks: []string{"source"}, Error: cause.Error()}}}
 	r.Summarize(c.Policy.FailOnReview)
 	cleanup, e := prepareOutput(output)
 	if e != nil {

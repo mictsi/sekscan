@@ -14,7 +14,7 @@ const DesignCommit = "687bcdcf67d56a3bdfe3bbc4ff1ae863239e8c8a"
 // Active names identify exact pages; a parent is emphasized separately.
 type ShellOptions struct {
 	Active, Project, Namespace, Driver string
-	Portable                           bool
+	Portable, Settings                 bool
 	OpenLabel, OpenURL                 string
 	Breadcrumbs                        []Crumb
 }
@@ -29,7 +29,7 @@ func (o ShellOptions) ProjectURL() string {
 }
 func (o ShellOptions) ProjectRunsURL() string { return o.ProjectURL() + "&tab=runs" }
 func (o ShellOptions) ProjectAncestor() bool {
-	return o.Project != "" && o.Active != "projects" && o.Active != "portfolio" && o.Active != "all-runs" && o.Active != "dependencies"
+	return o.Project != "" && o.Active != "projects" && o.Active != "portfolio" && o.Active != "all-runs" && o.Active != "dependencies" && o.Active != "licenses"
 }
 func (o ShellOptions) BrandURL() string {
 	if o.Portable {

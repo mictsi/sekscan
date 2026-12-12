@@ -1,3 +1,20 @@
+# Release validation — 0.6.13 (2026-12-12)
+
+- The Linux amd64 build reported `sekscan 0.6.13 [production-drivers]`. Go 1.27.5
+  verified dependencies. Go tests, race checks, vet, release builder tests and
+  release builder vet passed. All 24 launcher and publication tests and 14
+  history checks passed.
+- Inventory checks covered a local Docker image, a public registry and two
+  loopback registries using separate anonymous and authenticated profiles.
+  The anonymous server received no login. Registry tests covered discovery,
+  selection of stable tags, pinned references and incomplete scans.
+- Chromium checks covered registry management on desktop and mobile layouts,
+  inventory results, editing defaults, direct JSON edits, private backups and
+  rejection of stale edits. License report tests covered policy decisions,
+  conflicting evidence and links to the latest scans.
+- Live PostgreSQL and SQL Server tests, native macOS and ARM64 execution, and
+  full vulnerability scans of live images were outside this validation.
+
 # Release validation — 0.6.12 (2026-12-12)
 
 - Go 1.27.5 verified the module checksums. Application tests, race tests, vet,

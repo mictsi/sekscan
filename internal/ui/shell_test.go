@@ -15,6 +15,8 @@ func TestShellNavigation(t *testing.T) {
 		{"portfolio", ShellOptions{Active: "portfolio"}, "Portfolio"},
 		{"projects", ShellOptions{Active: "projects"}, "Projects"},
 		{"all runs", ShellOptions{Active: "all-runs"}, "All runs"},
+		{"license conflicts", ShellOptions{Active: "licenses"}, "License conflicts"},
+		{"project license conflicts", ShellOptions{Active: "project-licenses", Project: "owner/repo"}, "License conflicts"},
 		{"dependencies", ShellOptions{Active: "dependencies"}, "Dependencies"},
 		{"project dashboard", ShellOptions{Active: "project-overview", Project: "owner/repo"}, "Dashboard"},
 		{"project runs", ShellOptions{Active: "project-runs", Project: "owner/repo"}, "Runs"},

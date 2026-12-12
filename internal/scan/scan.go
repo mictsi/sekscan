@@ -20,18 +20,20 @@ import (
 )
 
 type Options struct {
-	Source         *model.Source
-	BatchID        string
-	SourceComplete bool
-	SourceWarnings []string
-	DenyEnv        []string
-	Target         model.Target
-	Output         string
-	Cache          string
-	Offline        bool
-	Baseline       *model.Report
-	Revision       string
-	AppVersion     string
+	RegistryCredentials string
+	RegistryAuth        string
+	Source              *model.Source
+	BatchID             string
+	SourceComplete      bool
+	SourceWarnings      []string
+	DenyEnv             []string
+	Target              model.Target
+	Output              string
+	Cache               string
+	Offline             bool
+	Baseline            *model.Report
+	Revision            string
+	AppVersion          string
 }
 type Scanner struct {
 	Config   config.Config
@@ -44,8 +46,8 @@ func (s *Scanner) Run(ctx context.Context, o Options) (*model.Report, error) {
 	if e := s.Config.Validate(); e != nil {
 		return nil, e
 	}
-	if o.Offline && o.Target.Kind == "image" {
-		return nil, fmt.Errorf("offline image scans require a local archive or rootfs, not a registry/image reference")
+	if err := ResolveImageOptions(&o.Target, "", o.Target.Platform, o.RegistryAuth, o.Offline); err != nil {
+		return nil, err
 	}
 	if s.Config.Policy.OnlyNew && o.Baseline == nil {
 		return nil, fmt.Errorf("only_new policy requires --baseline")
@@ -108,6 +110,25 @@ func (s *Scanner) Run(ctx context.Context, o Options) (*model.Report, error) {
 	max := int64(s.Config.MaxOutputMB) << 20
 	s.Deps.CacheDir = o.Cache
 	s.Deps.MaxDBAge = s.Config.MaxDBAge
+	if o.Target.ImageSource != "" {
+		archive := filepath.Join(temp, "image.tar")
+		start := time.Now()
+		source := model.EngineRun{Status: "completed", Required: true, Checks: []string{"image-source"}}
+		err := s.acquireImage(ctx, o, archive, timeout, &source)
+		source.DurationMS = time.Since(start).Milliseconds()
+		if err != nil {
+			source.Status, source.Error = "failed", err.Error()
+			r.Engines = append(r.Engines, source)
+			s.Logger.Error("image acquisition failed", "engine", source.Name, "error", source.Error)
+			r.Summarize(s.Config.Policy.FailOnReview)
+			return r, nil
+		}
+		r.Engines = append(r.Engines, source)
+		// The report retains the original reference. From here on built-in
+		// scanners and archive extensions only receive the exported snapshot.
+		o.Target = model.Target{Kind: "docker-archive", Value: archive}
+		s.Deps.DenyEnv = append(s.Deps.DenyEnv, "DOCKER_CONFIG", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "TRIVY_USERNAME", "TRIVY_PASSWORD", "TRIVY_REGISTRY_TOKEN", "SYFT_REGISTRY_AUTH_AUTHORITY", "SYFT_REGISTRY_AUTH_USERNAME", "SYFT_REGISTRY_AUTH_PASSWORD", "GRYPE_REGISTRY_AUTH_USERNAME", "GRYPE_REGISTRY_AUTH_PASSWORD")
+	}
 	env, e := s.Deps.Environment(o.Offline)
 	if e != nil {
 		return nil, e

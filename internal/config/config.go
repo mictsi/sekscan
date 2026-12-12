@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"sekscan/internal/images"
 	"sekscan/internal/model"
 )
 
@@ -128,26 +129,27 @@ type Project struct {
 	Repository string `json:"repository,omitempty"`
 }
 type Config struct {
-	MigrationWarnings []string        `json:"-"`
-	Portable          bool            `json:"portable"`
-	DiagnosticStderr  bool            `json:"diagnostic_stderr"`
-	WorkspaceRoot     string          `json:"-"`
-	Paths             Paths           `json:"paths"`
-	Storage           Storage         `json:"storage"`
-	Project           Project         `json:"project"`
-	Version           int             `json:"version"`
-	Tools             map[string]Tool `json:"tools"`
-	Checks            Checks          `json:"checks"`
-	Policy            Policy          `json:"policy"`
-	Exceptions        []Exception     `json:"exceptions"`
-	ScopeOverrides    []ScopeOverride `json:"scope_overrides"`
-	Exclude           []string        `json:"exclude"`
-	Timeout           string          `json:"timeout"`
-	MaxOutputMB       int             `json:"max_output_mb"`
-	MaxDBAge          string          `json:"max_db_age"`
-	OSVEcosystems     []string        `json:"osv_ecosystems"`
-	LicenseFull       bool            `json:"license_full"`
-	Extensions        []Extension     `json:"extensions"`
+	Registries        []images.Profile `json:"registries,omitempty"`
+	MigrationWarnings []string         `json:"-"`
+	Portable          bool             `json:"portable"`
+	DiagnosticStderr  bool             `json:"diagnostic_stderr"`
+	WorkspaceRoot     string           `json:"-"`
+	Paths             Paths            `json:"paths"`
+	Storage           Storage          `json:"storage"`
+	Project           Project          `json:"project"`
+	Version           int              `json:"version"`
+	Tools             map[string]Tool  `json:"tools"`
+	Checks            Checks           `json:"checks"`
+	Policy            Policy           `json:"policy"`
+	Exceptions        []Exception      `json:"exceptions"`
+	ScopeOverrides    []ScopeOverride  `json:"scope_overrides"`
+	Exclude           []string         `json:"exclude"`
+	Timeout           string           `json:"timeout"`
+	MaxOutputMB       int              `json:"max_output_mb"`
+	MaxDBAge          string           `json:"max_db_age"`
+	OSVEcosystems     []string         `json:"osv_ecosystems"`
+	LicenseFull       bool             `json:"license_full"`
+	Extensions        []Extension      `json:"extensions"`
 }
 
 func Default() Config {
@@ -166,62 +168,70 @@ func Default() Config {
 	}
 }
 func Load(path string) (Config, error) {
+	if path == "" {
+		c := Default()
+		return c, c.Validate()
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return Default(), err
+	}
+	return Parse(path, b)
+}
+
+// Parse applies the same validation and relative path rules to an editor draft.
+func Parse(path string, b []byte) (Config, error) {
 	c := Default()
-	if path != "" {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return c, err
-		}
-		if len(b) > 4<<20 {
-			return c, fmt.Errorf("configuration exceeds 4 MiB")
-		}
-		if trimmed := bytes.TrimSpace(b); len(trimmed) == 0 || trimmed[0] != '{' {
-			return c, fmt.Errorf("configuration must be a JSON object")
-		}
-		d := json.NewDecoder(bytes.NewReader(b))
-		d.DisallowUnknownFields()
-		if err = d.Decode(&c); err != nil {
-			return c, fmt.Errorf("configuration: %w", err)
-		}
-		if err = d.Decode(new(any)); err != io.EOF {
-			return c, fmt.Errorf("configuration must contain one JSON object")
-		}
-		c = c.WithoutSemgrep()
-		// Shared schemas are administrator-managed unless migration is explicitly requested.
-		var explicit struct {
-			Storage struct {
-				AutoMigrate *bool `json:"auto_migrate"`
-			} `json:"storage"`
-		}
-		_ = json.Unmarshal(b, &explicit)
-		if c.Storage.Driver != "sqlite" && explicit.Storage.AutoMigrate == nil {
-			c.Storage.AutoMigrate = false
-		}
-		for n, t := range c.Tools {
-			if t.Version == "" {
-				t.Version = "latest"
-				c.Tools[n] = t
-			}
-		}
-		// Executables are resolved relative to the trusted config, not the scanned tree.
-		root, _ := filepath.Abs(filepath.Dir(path))
-		for n, t := range c.Tools {
-			if t.NativeConfig != "" && !filepath.IsAbs(t.NativeConfig) {
-				t.NativeConfig = filepath.Join(root, t.NativeConfig)
-			}
-			if t.Path != "" && !filepath.IsAbs(t.Path) {
-				t.Path = filepath.Join(root, t.Path)
-			}
+	var err error
+	if len(b) > 4<<20 {
+		return c, fmt.Errorf("configuration exceeds 4 MiB")
+	}
+	if trimmed := bytes.TrimSpace(b); len(trimmed) == 0 || trimmed[0] != '{' {
+		return c, fmt.Errorf("configuration must be a JSON object")
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err = d.Decode(&c); err != nil {
+		return c, fmt.Errorf("configuration: %w", err)
+	}
+	if err = d.Decode(new(any)); err != io.EOF {
+		return c, fmt.Errorf("configuration must contain one JSON object")
+	}
+	c = c.WithoutSemgrep()
+	// Shared schemas are administrator-managed unless migration is explicitly requested.
+	var explicit struct {
+		Storage struct {
+			AutoMigrate *bool `json:"auto_migrate"`
+		} `json:"storage"`
+	}
+	_ = json.Unmarshal(b, &explicit)
+	if c.Storage.Driver != "sqlite" && explicit.Storage.AutoMigrate == nil {
+		c.Storage.AutoMigrate = false
+	}
+	for n, t := range c.Tools {
+		if t.Version == "" {
+			t.Version = "latest"
 			c.Tools[n] = t
 		}
-		for i := range c.Extensions {
-			if p := c.Extensions[i].NativeConfig; p != "" && !filepath.IsAbs(p) {
-				c.Extensions[i].NativeConfig = filepath.Join(root, p)
-			}
-			p := c.Extensions[i].Executable
-			if strings.ContainsAny(p, "/\\") && !filepath.IsAbs(p) {
-				c.Extensions[i].Executable = filepath.Join(root, p)
-			}
+	}
+	// Executables are resolved relative to the trusted config, not the scanned tree.
+	root, _ := filepath.Abs(filepath.Dir(path))
+	for n, t := range c.Tools {
+		if t.NativeConfig != "" && !filepath.IsAbs(t.NativeConfig) {
+			t.NativeConfig = filepath.Join(root, t.NativeConfig)
+		}
+		if t.Path != "" && !filepath.IsAbs(t.Path) {
+			t.Path = filepath.Join(root, t.Path)
+		}
+		c.Tools[n] = t
+	}
+	for i := range c.Extensions {
+		if p := c.Extensions[i].NativeConfig; p != "" && !filepath.IsAbs(p) {
+			c.Extensions[i].NativeConfig = filepath.Join(root, p)
+		}
+		p := c.Extensions[i].Executable
+		if strings.ContainsAny(p, "/\\") && !filepath.IsAbs(p) {
+			c.Extensions[i].Executable = filepath.Join(root, p)
 		}
 	}
 	return c, c.Validate()
@@ -239,6 +249,16 @@ var safeVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z
 
 func ValidVersion(v string) bool { return v == "latest" || safeVersion.MatchString(v) }
 func (c Config) Validate() error {
+	names := map[string]bool{}
+	for i, p := range c.Registries {
+		if err := p.Validate(); err != nil {
+			return fmt.Errorf("registries[%d]: %w", i, err)
+		}
+		if names[p.Name] {
+			return fmt.Errorf("registries[%d]: duplicate name", i)
+		}
+		names[p.Name] = true
+	}
 	if c.Version != 1 && c.Version != 2 {
 		return fmt.Errorf("unsupported config version %d", c.Version)
 	}

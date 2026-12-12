@@ -10,6 +10,7 @@ func DefaultTools() map[string]Tool {
 	return map[string]Tool{
 		"syft": {Version: "latest"}, "grype": {Version: "latest"}, "trivy": {Version: "latest"}, "gitleaks": {Version: "latest"},
 		"kics":        {Version: "2.1.20", VersionArgs: []string{"version"}},
+		"crane":       {Version: "0.22.1"},
 		"sbomqs":      {Version: "2.1.4", VersionArgs: []string{"version"}},
 		"shellcheck":  {Version: "0.12.0", VersionArgs: []string{"--version"}},
 		"osv-scanner": {Version: "2.7.1", VersionArgs: []string{"--version"}},

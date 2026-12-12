@@ -13,9 +13,11 @@ import (
 const SchemaVersion = "1.0"
 
 type Target struct {
-	Kind     string `json:"kind"`
-	Value    string `json:"value"`
-	Identity string `json:"identity"`
+	ImageSource string `json:"image_source,omitempty"`
+	Platform    string `json:"platform,omitempty"`
+	Kind        string `json:"kind"`
+	Value       string `json:"value"`
+	Identity    string `json:"identity"`
 }
 
 type Location struct {

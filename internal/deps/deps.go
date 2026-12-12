@@ -34,7 +34,7 @@ var Repositories = map[string]string{
 	"kics": "Checkmarx/kics", "syft": "anchore/syft", "grype": "anchore/grype", "trivy": "aquasecurity/trivy",
 	"gitleaks": "gitleaks/gitleaks", "actionlint": "rhysd/actionlint", "hadolint": "hadolint/hadolint",
 	"zizmor": "zizmorcore/zizmor", "gosec": "securego/gosec", "uv": "astral-sh/uv",
-	"sbomqs": "interlynk-io/sbomqs", "shellcheck": "koalaman/shellcheck", "osv-scanner": "google/osv-scanner",
+	"crane": "google/go-containerregistry", "sbomqs": "interlynk-io/sbomqs", "shellcheck": "koalaman/shellcheck", "osv-scanner": "google/osv-scanner",
 }
 
 type Asset struct {
@@ -350,7 +350,7 @@ func AssetName(name, version, goos, arch string) (string, error) {
 		extension = ".zip"
 	}
 	switch name {
-	case "shellcheck", "sbomqs", "osv-scanner":
+	case "shellcheck", "sbomqs", "osv-scanner", "crane":
 		if goos == "windows" {
 			return "", fmt.Errorf("%s supports Linux and macOS", name)
 		}
@@ -358,9 +358,12 @@ func AssetName(name, version, goos, arch string) (string, error) {
 		case "shellcheck":
 			cpu := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[arch]
 			return fmt.Sprintf("shellcheck-v%s.%s.%s.tar.gz", v, goos, cpu), nil
-		case "sbomqs":
+		case "crane", "sbomqs":
 			cpu := map[string]string{"amd64": "x86_64", "arm64": "arm64"}[arch]
 			platform := map[string]string{"linux": "Linux", "darwin": "Darwin"}[goos]
+			if name == "crane" {
+				return fmt.Sprintf("go-containerregistry_%s_%s.tar.gz", platform, cpu), nil
+			}
 			return fmt.Sprintf("sbomqs_%s_%s_%s.tar.gz", v, platform, cpu), nil
 		default:
 			return "osv-scanner_" + goos + "_" + arch, nil

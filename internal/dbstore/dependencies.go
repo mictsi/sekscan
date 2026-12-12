@@ -62,9 +62,9 @@ type DependencyResult struct {
 	ReviewScans      []DependencyScan    `json:"review_scans,omitempty"`
 }
 
-// Rank the selected scans before looking for a package. A removal or a failed
+// Rank the selected scans before filtering components or license findings. A removal or a failed
 // acquisition must never make an older inventory stand in for the latest run.
-func dependencyScope(scope Filter) (string, []any) {
+func latestScanScope(scope Filter) (string, []any) {
 	scope.Query = ""
 	where, args := scanWhere(scope)
 	q := `WITH ranked AS (
@@ -75,7 +75,7 @@ func dependencyScope(scope Filter) (string, []any) {
 }
 
 func (s *Store) dependencyQuery(f DependencyFilter) (string, []any) {
-	q, args := dependencyScope(f.Filter)
+	q, args := latestScanScope(f.Filter)
 	version := "c.version"
 	if s.dialect == "mssql" {
 		// The database's default collation may fold case in opaque versions.
@@ -110,7 +110,7 @@ func (s *Store) dependencyQuery(f DependencyFilter) (string, []any) {
 // Include projects with no matching packages. List incomplete scans first,
 // then the oldest remaining stale scans, with counts across the full scope.
 func (s *Store) dependencyCoverage(ctx context.Context, tx *sql.Tx, f Filter, cutoff string, result *DependencyResult) error {
-	cte, args := dependencyScope(f)
+	cte, args := latestScanScope(f)
 	q, values := s.paginated(cte+`SELECT project_key,id,started_at,status,
  COUNT(*) OVER (), COUNT(CASE WHEN status='incomplete' THEN 1 END) OVER (),
  COUNT(CASE WHEN started_at<? THEN 1 END) OVER ()

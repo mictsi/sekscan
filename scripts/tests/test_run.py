@@ -80,6 +80,23 @@ class NativeLauncherTests(unittest.TestCase):
         self.assertFalse((self.root / ".run/sekscan").exists())
         self.assertFalse((self.root / ".run/app.log").exists())
 
+    def test_preserve_edits_to_active_file(self):
+        self.run_app("cli", "config", "show")
+        settings = self.root / "persistent workspace/.run-settings.json"
+        profile = {"name": "local", "host": "registry.example", "images": ["app:v1"]}
+        edited = json.dumps({"timeout": "4m", "registries": [profile]})
+        settings.write_text(edited)
+        plan = json.loads(self.run_app("cli", "registries", "local", "--plan"))
+        self.assertEqual(plan["projects"][0]["image"], "registry.example/app:v1")
+        self.run_app("start")
+        self.run_app("restart")
+        self.assertEqual(settings.read_text(), edited)
+        shown = json.loads(self.run_app("cli", "config", "show"))
+        self.assertEqual(shown["registries"], [profile])
+        settings.write_text("{bad")
+        self.run_app("cli", "config", "validate", expected=2)
+        self.assertEqual(settings.read_text(), "{bad")
+
     def test_invalid_config_does_not_start(self):
         self.write_env("SEKSCAN_SETTINGS_JSON='{broken}'\n")
         self.run_app("start", expected=2)

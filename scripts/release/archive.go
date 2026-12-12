@@ -151,7 +151,7 @@ func populateSource(root, destination string) error {
 		return err
 	}
 	// Never copy the whole checkout: workspace secrets, logs, caches and databases stay out.
-	for _, name := range []string{"go.mod", "go.sum", "README.md", "TESTING.md", "CHANGELOG.md", "cmd", "internal", "scripts", "docs", "examples", "schema", "testdata", "third_party"} {
+	for _, name := range []string{"go.mod", "go.sum", "run.sh", ".env.example", "SOURCE-PACKAGE.json", "README.md", "TESTING.md", "CHANGELOG.md", "cmd", "internal", "scripts", "docs", "examples", "schema", "testdata", "third_party"} {
 		if err := copyPath(filepath.Join(root, name), filepath.Join(destination, name)); err != nil {
 			return err
 		}

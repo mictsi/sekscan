@@ -1,4 +1,4 @@
-// Package batch defines one manifest for local directories and GitHub sources.
+// Package batch defines one manifest for directories, GitHub repositories and images.
 package batch
 
 import (
@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"sekscan/internal/config"
+	"sekscan/internal/images"
 	"sekscan/internal/source"
 )
 
@@ -38,12 +39,15 @@ type Settings struct {
 }
 
 type Entry struct {
-	Project  string   `json:"project,omitempty"`
-	Path     string   `json:"path,omitempty"`
-	RepoURL  string   `json:"repo_url,omitempty"`
-	Ref      string   `json:"ref,omitempty"`
-	Subdir   string   `json:"subdir,omitempty"`
-	Settings Settings `json:"settings,omitempty"`
+	Project     string   `json:"project,omitempty"`
+	Path        string   `json:"path,omitempty"`
+	Image       string   `json:"image,omitempty"`
+	ImageSource string   `json:"image_source,omitempty"`
+	Platform    string   `json:"platform,omitempty"`
+	RepoURL     string   `json:"repo_url,omitempty"`
+	Ref         string   `json:"ref,omitempty"`
+	Subdir      string   `json:"subdir,omitempty"`
+	Settings    Settings `json:"settings,omitempty"`
 }
 
 type Manifest struct {
@@ -57,13 +61,30 @@ type Manifest struct {
 // Job is the validated plan. Relative paths are resolved against the manifest,
 // never the invocation's current directory or a downloaded repository.
 type Job struct {
-	Project  string   `json:"project"`
-	Kind     string   `json:"kind"`
-	Path     string   `json:"path,omitempty"`
-	RepoURL  string   `json:"repo_url,omitempty"`
-	Ref      string   `json:"ref,omitempty"`
-	Subdir   string   `json:"subdir,omitempty"`
-	Settings Settings `json:"settings"`
+	PlanError           string   `json:"error,omitempty"`
+	RegistryCredentials string   `json:"-"`
+	RegistryAuth        string   `json:"-"` // Operator choice only. Never accepted from a manifest.
+	Project             string   `json:"project"`
+	Kind                string   `json:"kind"`
+	Path                string   `json:"path,omitempty"`
+	Image               string   `json:"image,omitempty"`
+	ImageSource         string   `json:"image_source,omitempty"`
+	Platform            string   `json:"platform,omitempty"`
+	RepoURL             string   `json:"repo_url,omitempty"`
+	Ref                 string   `json:"ref,omitempty"`
+	Subdir              string   `json:"subdir,omitempty"`
+	Settings            Settings `json:"settings"`
+}
+
+func (j Job) Source() string {
+	switch j.Kind {
+	case "github":
+		return j.RepoURL
+	case "image":
+		return j.ImageSource + ":" + j.Image
+	default:
+		return j.Path
+	}
 }
 
 func Merge(a, b Settings) Settings {
@@ -144,16 +165,28 @@ func Load(path string) (Manifest, []Job, error) {
 		return m, nil, err
 	}
 	for i, entry := range raw.Projects {
-		_, local := entry["path"]
-		_, remote := entry["repo_url"]
-		if local == remote {
-			return m, nil, fmt.Errorf("batch projects[%d]: specify exactly one of path or repo_url", i)
+		var kinds int
+		for _, k := range []string{"path", "repo_url", "image"} {
+			if _, ok := entry[k]; ok {
+				kinds++
+			}
 		}
-		if local {
-			for _, key := range []string{"ref", "subdir"} {
-				if _, ok := entry[key]; ok {
-					return m, nil, fmt.Errorf("batch projects[%d]: %s is only valid for repo_url", i, key)
-				}
+		if kinds != 1 {
+			return m, nil, fmt.Errorf("batch projects[%d]: specify exactly one of path, repo_url or image", i)
+		}
+		for _, key := range []string{"ref", "subdir", "image_source", "platform"} {
+			if _, ok := entry[key]; !ok {
+				continue
+			}
+			expected := "repo_url"
+			if key == "image_source" || key == "platform" {
+				expected = "image"
+			}
+			if _, ok := entry[expected]; !ok {
+				return m, nil, fmt.Errorf("batch projects[%d]: %s is only valid for %s", i, key, expected)
+			}
+			if expected == "image" && string(entry[key]) == `""` {
+				return m, nil, fmt.Errorf("batch projects[%d]: empty %s", i, key)
 			}
 		}
 	}
@@ -176,14 +209,37 @@ func (m Manifest) Plan(base string) ([]Job, error) {
 	identities := map[string]bool{}
 	for i, e := range m.Projects {
 		fail := func(err error) ([]Job, error) { return nil, fmt.Errorf("batch projects[%d]: %w", i, err) }
-		if (e.Path == "") == (e.RepoURL == "") {
-			return fail(fmt.Errorf("specify exactly one of path or repo_url"))
+		kinds := 0
+		for _, value := range []string{e.Path, e.RepoURL, e.Image} {
+			if value != "" {
+				kinds++
+			}
+		}
+		if kinds != 1 {
+			return fail(fmt.Errorf("specify exactly one of path, repo_url or image"))
+		}
+		if e.RepoURL == "" && (e.Ref != "" || e.Subdir != "") {
+			return fail(fmt.Errorf("ref and subdir are only valid for repo_url"))
+		}
+		if e.Image == "" && (e.ImageSource != "" || e.Platform != "") {
+			return fail(fmt.Errorf("image_source and platform require image"))
 		}
 		j := Job{Project: e.Project, Settings: Merge(m.Defaults, e.Settings)}
-		if e.Path != "" {
-			if e.Ref != "" || e.Subdir != "" {
-				return fail(fmt.Errorf("ref and subdir are only valid for repo_url"))
+		if e.Image != "" {
+			if _, err := images.Registry(e.Image); err != nil {
+				return fail(err)
 			}
+			j.Kind, j.Image, j.ImageSource, j.Platform = "image", e.Image, e.ImageSource, e.Platform
+			if j.ImageSource == "" {
+				j.ImageSource = "registry"
+			}
+			if j.ImageSource != "registry" && j.ImageSource != "docker" {
+				return fail(fmt.Errorf("image_source must be registry or docker"))
+			}
+			if j.Platform != "" && !images.ValidPlatform(j.Platform) {
+				return fail(fmt.Errorf("invalid image platform"))
+			}
+		} else if e.Path != "" {
 			if strings.ContainsRune(e.Path, 0) {
 				return fail(fmt.Errorf("path contains a NUL byte"))
 			}

@@ -20,6 +20,7 @@ type runtimeKey struct{}
 type appRuntime struct {
 	Config    config.Config
 	Selection config.Selection
+	FilePaths config.Paths // Resolved before any CLI directory overrides.
 }
 
 func option(args []string, name string) string {
@@ -75,6 +76,7 @@ func setupRuntime(args []string) (*appRuntime, error) {
 		c.DiagnosticStderr = true
 	}
 	c.ResolvePaths(selection.Root)
+	filePaths := c.Paths
 	for _, v := range []struct {
 		flag string
 		dest *string
@@ -92,7 +94,7 @@ func setupRuntime(args []string) (*appRuntime, error) {
 	if e = workspace.Ensure(c); e != nil {
 		return nil, e
 	}
-	return &appRuntime{Config: c, Selection: selection}, nil
+	return &appRuntime{Config: c, Selection: selection, FilePaths: filePaths}, nil
 }
 func loadCommon(ctx context.Context, c *common) (config.Config, error) {
 	if rt, ok := ctx.Value(runtimeKey{}).(*appRuntime); ok {

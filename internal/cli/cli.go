@@ -27,13 +27,14 @@ import (
 	"sekscan/internal/store"
 )
 
-var Version = "0.6.12"
+var Version = "0.6.13"
 
 const help = `sekscan — local-first application and container security
 
 Usage:
   sekscan scan [target] --project NAME [options]
   sekscan <typed-target> --project NAME [options]  e.g. dir:/path/to/app
+  sekscan registries [NAME] [--image REPOSITORY[:TAG]] [--plan] [--inventory-only]
   sekscan batch FILE.json [--dry-run] [options]
   sekscan batch validate FILE.json | batch schema
   sekscan github OWNER/REPO [--ref REF] [--project NAME] [options]
@@ -46,7 +47,8 @@ Usage:
   sekscan init [--home directory]
   sekscan prepare [--all] --yes [--update-tools] [--with-java]
   sekscan storage migrate|status|schema|import|backup [options]
-  sekscan history portfolio|projects|dependencies|list|trends|compare|export [options]
+  sekscan history portfolio|projects|dependencies|licenses|list|trends|compare|export [options]
+  sekscan history licenses [--project KEY] [--issue policy|conflict|ambiguous|review] [--q TEXT] [--json]
   sekscan history dependencies --q NAME [--match exact] [--version VERSION] [--ecosystem NAME] [--json]
   sekscan serve [--project NAME] [options]  default: portfolio/history
   sekscan version
@@ -54,7 +56,9 @@ Usage:
 Targets:
   dir:.                       source/dependency directory (default)
   rootfs:./rootfs              unpacked image filesystem
-  image:registry/app:tag       container image; digest references preferred
+  docker:my-app:tag            local Docker image only (also supports --offline)
+  registry:ghcr.io/org/app:tag  pull one image with crane (no Docker daemon)
+  image:registry/app:tag       scanner auto-selection, or --image-source docker|registry
   docker-archive:./image.tar   docker save archive
   oci-archive:./image.tar      OCI archive
   oci-layout:./image-layout    OCI layout (engine support may vary)
@@ -158,6 +162,8 @@ func runCommand(ctx context.Context, args []string, out, errOut io.Writer) int {
 		return 0
 	case "scan":
 		code, err = scanCommand(ctx, args[1:], out, errOut)
+	case "registries":
+		code, err = registriesCommand(ctx, args[1:], out, errOut)
 	case "batch":
 		code, err = batchCommand(ctx, args[1:], out, errOut)
 	case "github":
@@ -201,6 +207,9 @@ func scanCommand(ctx context.Context, args []string, out, errOut io.Writer) (int
 	install := f.Bool("install-missing", false, "install missing managed prerequisites (requires --yes)")
 	yes := f.Bool("yes", false, "approve prerequisite downloads")
 	offline := f.Bool("offline", false, "disable supported engine network updates/enrichment")
+	imageSource := f.String("image-source", "", "select docker or registry for an image: target")
+	platform := f.String("platform", "", "image platform, e.g. linux/amd64 or linux/arm64")
+	registryAuth := f.String("registry-auth", "", "registry login source: auto, anonymous, env or docker")
 	baselineFile := f.String("baseline", "", "prior results.json")
 	failAt := f.String("fail-at", "", "override severity gate: critical/high/medium/low/info/none")
 	onlyNew := f.Bool("only-new", false, "gate only findings absent from the baseline")
@@ -301,6 +310,9 @@ func scanCommand(ctx context.Context, args []string, out, errOut io.Writer) (int
 	if e != nil {
 		return 0, fmt.Errorf("resolve scan target: %w", e)
 	}
+	if e = scan.ResolveImageOptions(&target, *imageSource, *platform, *registryAuth, *offline); e != nil {
+		return 0, e
+	}
 	if *install && !*yes {
 		return 0, fmt.Errorf("--install-missing requires --yes")
 	}
@@ -319,7 +331,7 @@ func scanCommand(ctx context.Context, args []string, out, errOut io.Writer) (int
 			return 0, err
 		}
 		for _, name := range names {
-			if *inventoryOnly && name != "syft" {
+			if *inventoryOnly && name != "syft" && name != "crane" {
 				continue
 			}
 			status := d.Inspect(ctx, name, c.Tools[name])
@@ -365,11 +377,12 @@ func scanCommand(ctx context.Context, args []string, out, errOut io.Writer) (int
 		}
 	}
 	scanner := scan.Scanner{Config: c, Deps: d, Executor: runner.OSExecutor{}, Logger: log}
-	options := scan.Options{Target: target, Output: output, Cache: common.cache, Offline: *offline, Baseline: baseline, Revision: *revision, AppVersion: Version}
+	options := scan.Options{RegistryAuth: *registryAuth, Target: target, Output: output, Cache: common.cache, Offline: *offline, Baseline: baseline, Revision: *revision, AppVersion: Version}
 	if meta, ok := ctx.Value(scanMetadataKey{}).(scanMetadata); ok {
 		options.Source, options.BatchID = meta.Source, meta.BatchID
 		options.SourceComplete, options.SourceWarnings = meta.Complete, meta.Warnings
 		options.DenyEnv = meta.DenyEnv
+		options.RegistryCredentials = meta.RegistryCredentials
 	}
 	if *inventoryOnly {
 		// Inventory-only is explicit and does not imply a security assessment.

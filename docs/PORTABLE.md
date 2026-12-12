@@ -66,8 +66,9 @@ with different content is rejected rather than silently mutating a lock.
 
 Registry login configuration, custom CA files, cloud credentials, the input source
 or container image, and remote SQL servers are external inputs, not automatically
-mirrored by prepare. For disconnected container scanning use a local image archive
-or rootfs; a registry reference is rejected by offline mode.
+mirrored by prepare. For disconnected container scanning use a local image archive,
+rootfs, or an explicit `docker:` target with the host Docker CLI. Registry pulls
+use optional managed crane and require connectivity. See [images](IMAGES.md).
 
 ## Native vulnerability databases
 

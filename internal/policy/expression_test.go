@@ -127,3 +127,30 @@ func TestDisabledCheckDoesNotResolveBaseline(t *testing.T) {
 		t.Fatal("disabled secret check resolved old secret")
 	}
 }
+
+func TestLicenseEvidenceIndependentOfEnforcement(t *testing.T) {
+	declared := func(expression string) model.LicenseEvidence {
+		return model.LicenseEvidence{Expression: expression, Kind: "declared", Source: "syft"}
+	}
+	detected := func(expression string) model.LicenseEvidence {
+		return model.LicenseEvidence{Expression: expression, Kind: "detected", Source: "trivy"}
+	}
+	c := config.Default()
+	c.Policy.Licenses.Conflict = "pass"
+	r := &model.Report{Components: []model.Component{
+		{ID: "a", Name: "different", Scope: "application", Licenses: []model.LicenseEvidence{declared("MIT"), detected("ISC")}},
+		{ID: "b", Name: "multiple", Scope: "application", Licenses: []model.LicenseEvidence{declared("MIT"), declared("ISC"), detected("ISC"), detected("MIT")}},
+		{ID: "c", Name: "choice", Scope: "application", Licenses: []model.LicenseEvidence{declared("MIT OR ISC"), detected("ISC OR MIT")}},
+		{ID: "d", Name: "ordinary", Scope: "application", Licenses: []model.LicenseEvidence{declared("MIT")}},
+	}}
+	r.Findings = LicenseFindings(r.Components, c.Policy.Licenses)
+	Apply(r, c, nil, time.Now())
+	if len(r.Findings) != 2 || r.Findings[0].RuleID != "license-evidence-conflict" || r.Findings[1].RuleID != "license-evidence-ambiguous" || r.ExitCode != 0 {
+		t.Fatal(r.Findings, r.ExitCode)
+	}
+	for _, f := range r.Findings {
+		if f.Decision != "pass" || f.Severity != "info" {
+			t.Fatal(f)
+		}
+	}
+}

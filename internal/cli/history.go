@@ -28,7 +28,7 @@ func dependencyField(value string) string {
 
 func historyCommand(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("history requires portfolio, projects, dependencies, list, trends, compare, or export")
+		return fmt.Errorf("history requires portfolio, projects, dependencies, licenses, list, trends, compare, or export")
 	}
 	action := args[0]
 	f := set("history "+action, errOut)
@@ -39,8 +39,11 @@ func historyCommand(ctx context.Context, args []string, out, errOut io.Writer) e
 	kind := f.String("kind", "", "target kind filter: dir, image, sbom, etc.")
 	from := f.String("from", "", "first UTC date, YYYY-MM-DD (inclusive)")
 	through := f.String("to", "", "last UTC date, YYYY-MM-DD (inclusive)")
-	query := f.String("q", "", "search dependencies by name or PURL, projects, runs, or comparison evidence")
-	var match, version, ecosystem string
+	query := f.String("q", "", "search dependencies by name or PURL, licenses, projects, runs, or comparison evidence")
+	var match, version, ecosystem, issue string
+	if action == "licenses" {
+		f.StringVar(&issue, "issue", "all", "license issues: all (conflicts and failures), policy, conflict, ambiguous, or review (other reviews)")
+	}
 	if action == "dependencies" {
 		f.StringVar(&match, "match", "contains", "dependency name or PURL match: contains or exact")
 		f.StringVar(&version, "version", "", "exact detected dependency version")
@@ -61,11 +64,11 @@ func historyCommand(ctx context.Context, args []string, out, errOut io.Writer) e
 	if e := parse(f, args[1:]); e != nil {
 		return e
 	}
-	return historyExecute(ctx, action, f.Args(), common, historyOptions{Project: *project, Status: *status, Branch: *branch, Kind: *kind, From: *from, To: *through, Query: *query, Match: match, Version: version, Ecosystem: ecosystem, Page: *page, Size: *size, Limit: *limit, Offset: *offset, TrendLimit: *trendLimit, Days: *days, State: *state, Severity: *severity, Category: *category, View: *view, JSON: *jsonOut, Out: *dest}, out, errOut)
+	return historyExecute(ctx, action, f.Args(), common, historyOptions{Project: *project, Status: *status, Branch: *branch, Kind: *kind, From: *from, To: *through, Query: *query, Issue: issue, Match: match, Version: version, Ecosystem: ecosystem, Page: *page, Size: *size, Limit: *limit, Offset: *offset, TrendLimit: *trendLimit, Days: *days, State: *state, Severity: *severity, Category: *category, View: *view, JSON: *jsonOut, Out: *dest}, out, errOut)
 }
 
 type historyOptions struct {
-	Match, Version, Ecosystem                                                            string
+	Issue, Match, Version, Ecosystem                                                     string
 	Project, Status, Branch, Kind, From, To, Query, State, Severity, Category, View, Out string
 	Page, Size, Limit, Offset, TrendLimit, Days                                          int
 	JSON                                                                                 bool
@@ -88,7 +91,7 @@ func historyExecute(ctx context.Context, action string, args []string, common *c
 		o.Offset = (o.Page - 1) * o.Size
 	}
 	switch action {
-	case "portfolio", "projects", "dependencies", "list", "trends":
+	case "portfolio", "projects", "dependencies", "licenses", "list", "trends":
 		if len(args) != 0 {
 			return fmt.Errorf("unexpected history arguments")
 		}
@@ -134,6 +137,16 @@ func historyExecute(ctx context.Context, action string, args []string, common *c
 		}
 		fmt.Fprintf(out, "Portfolio %s to %s UTC: %d projects, %d complete, %d incomplete, %d stale.\nFindings in complete latest assessments: %d; failed projects: %d; passed projects: %d\n%s\n", p.From, p.To, p.Current.Projects, p.Current.Complete, p.Current.Incomplete, p.Current.Stale, p.Current.Findings, p.Current.Failed, p.Current.Passed, p.Note)
 		return nil
+	case "licenses":
+		p, e := db.LicenseConflicts(ctx, dbstore.LicenseFilter{Filter: filter, Issue: o.Issue})
+		if e != nil {
+			return e
+		}
+		if o.JSON {
+			return json.NewEncoder(out).Encode(p)
+		}
+		printLicenseConflicts(out, p)
+		footer(p.Total, len(p.Items))
 	case "dependencies":
 		p, e := db.Dependencies(ctx, dbstore.DependencyFilter{Filter: filter, Match: o.Match, Version: o.Version, Ecosystem: o.Ecosystem})
 		if e != nil {

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-sk-theme="dark" data-sk-density="comfortable" data-sekura-version="3.0.2">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Settings — sekscan</title>
+  <link rel="stylesheet" href="/assets/sekura.css"><link rel="stylesheet" href="/assets/settings.css">
+  <script src="/assets/ui.js" defer></script><script src="/assets/settings.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+{{.Shell}}
+<main id="main" tabindex="-1">
+  <header class="heading sk-page-header">
+    <div><div class="eyebrow">WORKSPACE</div><h1>Settings</h1>
+      <p>Manage registry scans, default checks and the active JSON file.</p>
+    </div>
+    <div id="actions" class="controls" hidden>
+      <button id="reload" class="secondary">Reload from disk</button>
+      <button id="lock" class="secondary">Lock</button>
+    </div>
+  </header>
+  <div id="notice" role="status" tabindex="-1" hidden></div>
+  <form class="panel box" id="unlock">
+    <h2>Unlock local settings</h2>
+    <p>Open this private file on the machine running sekscan and paste the key below. It changes each time the dashboard starts.</p>
+    <code id="key-file">{{.KeyFile}}</code>
+    <div class="controls"><label class="grow">Settings key<input type="password" id="key" autocomplete="off" required></label><button>Unlock</button></div>
+    <small>Only unlock on a trusted device. This file grants permission to edit executable settings and launch scans.</small>
+  </form>
+  <div id="workspace" hidden>
+    <p id="file-info">Editing <code id="path"></code>. Each save backs up the previous file in <code>.sekscan-backups</code>.</p>
+    <div class="tabs" role="group" aria-label="Settings views">
+      <button class="view" data-view="registries" aria-pressed="true">Registries</button>
+      <button class="view" data-view="defaults" aria-pressed="false">Scan defaults</button>
+      <button class="view" data-view="json" aria-pressed="false">Edit JSON</button>
+    </div>
+    <section id="registries">
+      <section id="profiles" class="panel">
+        <div class="panel-heading"><h2>Container registries</h2><button id="add">Add registry</button></div>
+        <div id="list"></div>
+      </section>
+      <form class="panel box" id="profile" hidden>
+        <h2 id="profile-title">Add registry</h2>
+        <div class="grid">
+          <label>Profile name<input id="name" required placeholder="production" maxlength="63" pattern="[a-z0-9][a-z0-9_\-]*"><small>Used in project keys, such as production/team/app.</small></label>
+          <label>Registry host<input id="host" required placeholder="registry.example.org:5000"><small>Host and optional port, without a scheme or path.</small></label>
+          <label>Login<select id="auth"><option value="anonymous">Anonymous</option><option value="env">Environment credentials</option><option value="docker">Existing Docker login</option><option value="auto">Automatic by host</option></select></label>
+          <label id="group" hidden>Credential group<input id="credentials" placeholder="WORK" maxlength="48" pattern="[A-Z][A-Z0-9_]*"><small>Optional uppercase key. Leave blank for the default group.</small></label>
+          <label>Platform<input id="platform" placeholder="linux/amd64"><small>Leave blank to use the configured or host default.</small></label>
+          <p id="env-help" class="wide notice" hidden></p>
+          <label class="wide">Images, one per line<textarea id="images" rows="4" spellcheck="false" placeholder="team/service&#10;team/worker:v2.1.0"></textarea><small>Use relative paths. An explicit tag or SHA-256 digest takes precedence over version selection and catalog discovery.</small></label>
+          <label>Version for untagged images<select id="strategy"><option value="stable">Highest stable version, then latest</option><option value="latest">Always use the latest tag</option></select><small>Stable matches X.Y.Z or vX.Y.Z.</small></label>
+          <div><label class="check"><input type="checkbox" id="discover"> Discover repositories from catalog</label><small>Requires permission to list repositories. A blank prefix includes the whole visible catalog.</small>
+          <label id="prefix-row" hidden>Repository prefix<input id="prefix" placeholder="team"></label></div>
+        </div>
+        <div class="controls"><button>Save registry</button><button type="button" class="secondary" id="discard">Cancel</button></div>
+      </form>
+      <section class="panel box" id="run" hidden>
+        <h2>Run registry scans</h2>
+        <div class="grid">
+          <label>Registry profile<select id="target"></select></label>
+          <label>Specific image<input id="image" placeholder="team/service:2.1.0" disabled><small>Select one profile to override its list for this run.</small></label>
+        </div>
+        <div class="controls"><button id="preview" class="secondary">Preview images</button><button id="scan">Download and scan</button><label class="check"><input type="checkbox" id="inventory">Inventory only</label></div>
+        <small>Preview queries the registry. A scan resolves versions again, downloads temporary archives and records results in history when enabled.</small>
+      </section>
+      <section id="progress" class="panel box" hidden>
+        <div class="controls"><h2 id="message" aria-live="polite"></h2><button id="cancel" class="secondary">Stop</button></div>
+        <div id="items"></div>
+      </section>
+    </section>
+    <form class="panel box" id="defaults" hidden>
+      <h2>Scan defaults</h2>
+      <div class="grid">
+        <label>Fail at severity<select id="severity"><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option><option>none</option></select></label>
+        <label>Tool timeout<input id="timeout" required placeholder="15m"></label>
+      </div>
+      <h3>Enabled checks</h3>
+      <div id="checks" class="grid"></div>
+      <small>Install the tools and data for newly enabled checks before scanning.</small>
+      <div class="controls"><button>Save defaults</button><button class="secondary" id="reset-defaults" type="button">Use built-in defaults</button></div>
+    </form>
+    <form class="panel box" id="json" hidden>
+      <h2>Configuration file</h2>
+      <p>Use this editor or change the file on disk and reload. Keep credentials in the environment. Restart the dashboard after changing workspace paths, storage or namespace.</p>
+      <label>JSON<textarea id="raw" rows="20" required spellcheck="false" autocomplete="off"></textarea></label>
+      <div class="controls"><button>Save JSON</button><button type="button" class="secondary" id="format">Format JSON</button></div>
+    </form>
+  </div>
+</main></div>
+</body></html>

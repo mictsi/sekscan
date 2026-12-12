@@ -1,0 +1,39 @@
+#main { max-inline-size: 80rem; }
+#main [hidden] { display: none; }
+#main p, #main code, #main strong, #message { overflow-wrap: anywhere; }
+#main code { font-size: .875rem; }
+#main h2 { font-size: 1.125rem; }
+#main h3 { margin: 1.5rem 0 0; }
+#unlock { max-inline-size: 42rem; }
+#key-file { display: block; padding: .75rem; background: var(--sk-color-surface-sunken); }
+#file-info { font-size: .875rem; }
+.box { padding: 1.25rem; }
+.box > p, .box > small, .box > label { margin-block: .8rem; }
+.controls, .entry { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.box > .controls { margin-block-start: 1rem; }
+#unlock .controls { align-items: end; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-block: 1rem; }
+.wide { grid-column: 1 / -1; }
+.grid > * { min-inline-size: 0; }
+label { display: grid; align-content: start; gap: .375rem; font-size: .875rem; font-weight: 500; }
+label small { font-weight: 400; }
+label.check { display: flex; align-items: center; gap: .5rem; }
+input[type=checkbox] { inline-size: 1rem; min-block-size: 1rem; block-size: 1rem; margin: 0; accent-color: var(--accent); }
+textarea { min-inline-size: 0; inline-size: 100%; padding: .75rem; font: .875rem/1.5 var(--sk-font-family-mono); border: 1px solid var(--sk-color-border-control); border-radius: var(--sk-radius-sm); color: var(--text); background: var(--sk-color-surface-base); resize: vertical; }
+#prefix-row { margin-block-start: .75rem; }
+#notice { margin-block-end: 1rem; }
+#main .tabs { margin: 1.125rem 0; display: flex; flex-wrap: wrap; gap: .75rem; }
+#main .view { border-radius: 0; border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--muted); }
+#main .view[aria-pressed=true] { border-color: var(--accent); color: var(--text); }
+.entry { padding: 1rem; border-block-start: 1px solid var(--border); font-size: .875rem; overflow-wrap: anywhere; }
+.entry:first-child { border-block-start: 0; }
+.entry > div { flex: 1 1 14rem; min-inline-size: 0; }
+#items .entry { padding-inline: 0; }
+#list > p { padding: 1.5rem 1rem; margin: 0; }
+#list .delete { color: var(--sk-color-status-danger); }
+@media (max-width: 46rem) {
+  .grid { grid-template-columns: minmax(0,1fr); }
+  .box { padding: .875rem; }
+  .entry > div { flex-basis: 100%; }
+  #main .tabs { gap: .125rem; }
+}

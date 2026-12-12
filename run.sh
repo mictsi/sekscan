@@ -37,7 +37,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || die 'invalid .env line; expected KEY=value'
   key="${BASH_REMATCH[1]}"; value="${BASH_REMATCH[2]}"
   # Only app/build credentials and settings are accepted; never overwrite shell state.
-  case "$key" in SEKSCAN_*|GITHUB_TOKEN|GH_TOKEN|TRIVY_*|SYFT_*|GRYPE_*|AWS_*|AZURE_*|GOPROXY|GOSUMDB|GOPRIVATE|GONOSUMDB|GONOPROXY|HTTP_PROXY|HTTPS_PROXY|NO_PROXY) ;; *) die "unsupported .env key: $key" ;; esac
+  case "$key" in SEKSCAN_*|DOCKER_CONFIG|DOCKER_HOST|DOCKER_CONTEXT|DOCKER_CERT_PATH|DOCKER_TLS_VERIFY|GITHUB_TOKEN|GH_TOKEN|TRIVY_*|SYFT_*|GRYPE_*|AWS_*|AZURE_*|GOPROXY|GOSUMDB|GOPRIVATE|GONOSUMDB|GONOPROXY|HTTP_PROXY|HTTPS_PROXY|NO_PROXY) ;; *) die "unsupported .env key: $key" ;; esac
   if [[ "$value" == \"* || "$value" == \'* ]]; then
     quote="${value:0:1}"
     [[ ${#value} -ge 2 && "${value: -1}" == "$quote" ]] || die "unclosed quote for $key"
@@ -115,9 +115,16 @@ configure() {
   if [[ -z "$config_file" ]]; then
     config_file="$SEKSCAN_WORKSPACE/.run-settings.json"
     [[ ! -L "$config_file" ]] || die 'generated settings file must not be a symlink'
-    printf '%s\n' "${SEKSCAN_SETTINGS_JSON:-\{\}}" > "$config_file.tmp"
-    "$BINARY" config validate --home "$SEKSCAN_WORKSPACE" --config "$config_file.tmp" >&2
-    mv -f -- "$config_file.tmp" "$config_file"
+    # Only seed a new file. CLI calls and restarts must preserve UI and hand edits.
+    if [[ ! -e "$config_file" ]]; then
+      seed=$(mktemp "$config_file.XXXXXXXX")
+      trap 'rm -f -- "$seed"' EXIT
+      printf '%s\n' "${SEKSCAN_SETTINGS_JSON:-\{\}}" > "$seed"
+      "$BINARY" config validate --home "$SEKSCAN_WORKSPACE" --config "$seed" >&2
+      ln -- "$seed" "$config_file"
+      rm -f -- "$seed"
+      trap - EXIT
+    fi
   fi
   common=(--home "$SEKSCAN_WORKSPACE" --config "$config_file")
   "$BINARY" config validate "${common[@]}" >&2

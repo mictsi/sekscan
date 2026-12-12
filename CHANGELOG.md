@@ -1,5 +1,14 @@
 # Changes
 
+## 0.6.13 — 2026-12-12
+
+- Configure independent registry profiles, discover scoped catalogs and scan stable releases, latest tags or pinned images from the dashboard or CLI.
+- Add a local Settings editor with validation, stale-edit checks and private backups. The launcher now seeds `.run-settings.json` once and preserves subsequent edits.
+- Support explicit local Docker and registry image snapshots in individual and batch scans. Add managed crane, platform selection, anonymous pulls, host-scoped credentials and existing Docker logins.
+- Report application license policy violations, conflicting evidence and ambiguous declarations across the latest project scans. Include separate review and coverage information, JSON downloads and individual report CSV filters.
+- Keep permitted evidence conflicts visible as informational findings. Matching sets of multiple detected and declared expressions are classified as ambiguous.
+- Include the Linux launcher and example environment file in the source ZIP.
+
 ## 0.6.12 — 2026-12-12
 
 - Add optional standalone sbomqs, ShellCheck and OSV-Scanner checks to single-project, GitHub and batch scans.

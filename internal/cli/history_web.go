@@ -26,7 +26,8 @@ import (
 //go:embed historyweb/*
 var historyAssets embed.FS
 var historyTemplate = template.Must(template.New("history.html").Funcs(template.FuncMap{
-	"shell": historyShell,
+	"shell":      historyShell,
+	"licenseURL": licenseURL,
 	"short": func(s string) string {
 		if len(s) > 12 {
 			return s[:12]
@@ -54,13 +55,14 @@ var historyTemplate = template.Must(template.New("history.html").Funcs(template.
 		}
 		return s
 	},
-}).ParseFS(historyAssets, "historyweb/history.html", "historyweb/dependencies.html"))
+}).ParseFS(historyAssets, "historyweb/history.html", "historyweb/dependencies.html", "historyweb/licenses.html"))
 
 type pageNav struct {
 	Total, Number, Count, Size, Start, End int
 	First, Previous, Next, Last            string
 }
 type historyPage struct {
+	Settings                                                                       bool
 	Namespace, Driver, Mode, Title, Project, Query, Branch, Status, Kind, From, To string
 	Size, TrendLimit                                                               int
 	Pager                                                                          pageNav
@@ -77,12 +79,13 @@ type historyPage struct {
 	Days                                                                           int
 	Portfolio                                                                      dbstore.PortfolioResult
 	Dependencies                                                                   dbstore.DependencyResult
-	Match, Version, Ecosystem                                                      string
+	Licenses                                                                       dbstore.LicenseResult
+	Issue, Match, Version, Ecosystem                                               string
 }
 
 // historyShell and the report renderer use the same escaped presentation template.
 func historyShell(p historyPage) (template.HTML, error) {
-	o := ui.ShellOptions{Project: p.Project, Namespace: p.Namespace, Driver: p.Driver}
+	o := ui.ShellOptions{Settings: p.Settings, Project: p.Project, Namespace: p.Namespace, Driver: p.Driver}
 	o.Breadcrumbs = []ui.Crumb{{Label: "Portfolio", URL: "/"}}
 	switch p.Mode {
 	case "runs":
@@ -92,6 +95,8 @@ func historyShell(p historyPage) (template.HTML, error) {
 			label = "Runs"
 		} else if p.Tab == "dependencies" {
 			label = "Dependencies"
+		} else if p.Tab == "licenses" {
+			label = "License conflicts"
 		}
 		o.Breadcrumbs = append(o.Breadcrumbs, ui.Crumb{Label: p.Project, URL: o.ProjectURL(), Project: true}, ui.Crumb{Label: label})
 	case "compare":
@@ -110,6 +115,10 @@ func historyShell(p historyPage) (template.HTML, error) {
 		if p.Tab == "dependencies" {
 			o.Active = "dependencies"
 			o.Breadcrumbs = append(o.Breadcrumbs, ui.Crumb{Label: "Dependencies"})
+		}
+		if p.Tab == "licenses" {
+			o.Active = "licenses"
+			o.Breadcrumbs = append(o.Breadcrumbs, ui.Crumb{Label: "License conflicts"})
 		}
 		if o.Active == "portfolio" {
 			o.Breadcrumbs[0].URL = ""
@@ -133,7 +142,7 @@ func (p historyPage) TabLink(tab string) string {
 	if p.Head != "" {
 		q.Set("head", p.Head)
 	}
-	if tab != p.Tab && (tab == "dependencies" || p.Tab == "dependencies") {
+	if tab != p.Tab && (tab == "dependencies" || p.Tab == "dependencies" || tab == "licenses" || p.Tab == "licenses") {
 		// Only these filters have the same meaning on both sides.
 		for key := range q {
 			switch key {
@@ -350,10 +359,13 @@ func historyHandler(db *dbstore.Store, c config.Config) http.Handler {
 // The optional fixed project is a local presentation filter, not an authorization
 // or multi-tenant boundary. Database permissions remain the operator's control.
 func historyHandlerForProject(db *dbstore.Store, c config.Config, lockedProject string) http.Handler {
+	return historyDashboard(db, c, lockedProject, false)
+}
+func historyDashboard(db *dbstore.Store, c config.Config, lockedProject string, settings bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/assets/") {
 			name := strings.TrimPrefix(r.URL.Path, "/assets/")
-			if name != "history.js" && name != "history.css" && name != "sekura.css" && name != "ui.js" {
+			if name != "history.js" && name != "history.css" && name != "settings.js" && name != "settings.css" && name != "sekura.css" && name != "ui.js" {
 				historyError(w, r, c, "The requested page or scan could not be found.", http.StatusNotFound)
 				return
 			}
@@ -403,14 +415,18 @@ func historyHandlerForProject(db *dbstore.Store, c config.Config, lockedProject 
 			historyError(w, r, c, e.Error(), 400)
 			return
 		}
-		page := historyPage{URLPath: r.URL.Path, RawQuery: q.Encode(), LockedProject: lockedProject, Namespace: c.Project.Namespace, Driver: c.Storage.Driver, Project: f.Project, Query: f.Query, Branch: f.Branch, Status: f.Status, Kind: f.TargetKind, From: f.From, To: f.To, Size: f.Limit}
+		page := historyPage{Settings: settings, URLPath: r.URL.Path, RawQuery: q.Encode(), LockedProject: lockedProject, Namespace: c.Project.Namespace, Driver: c.Storage.Driver, Project: f.Project, Query: f.Query, Branch: f.Branch, Status: f.Status, Kind: f.TargetKind, From: f.From, To: f.To, Size: f.Limit}
 		switch r.URL.Path {
-		case "/", "/api/projects", "/api/portfolio", "/api/dependencies":
+		case "/", "/api/projects", "/api/portfolio", "/api/dependencies", "/api/licenses":
 			page.Mode = "projects"
 			page.Title = "Security portfolio"
-			page.Tab, e = validTab(q, "overview", "overview", "projects", "runs", "dependencies")
+			page.Tab, e = validTab(q, "overview", "overview", "projects", "runs", "dependencies", "licenses")
 			if e != nil {
 				historyError(w, r, c, e.Error(), 400)
+				return
+			}
+			if r.URL.Path == "/api/licenses" || (r.URL.Path == "/" && page.Tab == "licenses") {
+				writeLicenseConflicts(w, r, db, c, page, f)
 				return
 			}
 			if r.URL.Path == "/api/dependencies" || (r.URL.Path == "/" && page.Tab == "dependencies") {
@@ -466,12 +482,16 @@ func historyHandlerForProject(db *dbstore.Store, c config.Config, lockedProject 
 				return
 			}
 			page.Mode = "runs"
-			page.Tab, e = validTab(q, "overview", "overview", "runs", "dependencies")
+			page.Tab, e = validTab(q, "overview", "overview", "runs", "dependencies", "licenses")
 			if e != nil {
 				historyError(w, r, c, e.Error(), 400)
 				return
 			}
 			page.Title = f.Project
+			if r.URL.Path == "/projects" && page.Tab == "licenses" {
+				writeLicenseConflicts(w, r, db, c, page, f)
+				return
+			}
 			if r.URL.Path == "/projects" && page.Tab == "dependencies" {
 				writeDependencies(w, r, db, c, page, f)
 				return
@@ -642,7 +662,16 @@ func serveHistory(ctx context.Context, c config.Config, address, project string,
 		return e
 	}
 	defer db.Close()
-	return server.ServeDynamic(ctx, address, historyHandlerForProject(db, c, project), func(a string) {
+	handler := historyHandlerForProject(db, c, project)
+	if rt, ok := ctx.Value(runtimeKey{}).(*appRuntime); ok && project == "" && rt.Selection.File != "" {
+		editor, err := newSettingsEditor(ctx, rt, historyDashboard(db, c, project, true))
+		if err != nil {
+			return err
+		}
+		defer editor.close()
+		handler = editor
+	}
+	return server.ServeDynamic(ctx, address, handler, func(a string) {
 		if project != "" {
 			a += "/?" + url.Values{"project": {project}}.Encode()
 		}

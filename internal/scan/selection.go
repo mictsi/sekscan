@@ -152,6 +152,12 @@ func ToolsForTarget(ctx context.Context, c config.Config, target model.Target) (
 		core.Checks.Actionlint = false
 	}
 	out := core.RequiredTools()
+	if target.ImageSource == "registry" {
+		out = append(out, "crane")
+	}
+	if target.ImageSource != "" {
+		target.Kind = "docker-archive"
+	}
 	exclude := analyzerExclusions(c, target)
 	for _, e := range c.EffectiveExtensions() {
 		applicable := false

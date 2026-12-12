@@ -12,7 +12,7 @@ Modules:
 - `internal/policy`: application license scope, SPDX-style decisions, severity gates, exceptions and baselines.
 - `internal/dbstore`: database/sql repository, three dialects, embedded checksum-versioned migrations, immutable transactional snapshots and SBOM blobs.
 - `internal/report`: versioned JSON, self-contained dashboard, SARIF, JUnit and Markdown output.
-- `internal/server`: loopback read-only report serving and Host/Origin boundary.
+- `internal/server`: loopback read-only report serving, Host/Origin checks and the protected workspace settings endpoint.
 - `internal/cli`: prepare/storage/history commands and server-rendered history index.
 
 Database drivers are compile-time Go dependencies, separate from external scan executables. All production drivers are imported by `internal/dbstore/drivers.go`. The `offline_sqltest` build tag replaces them with a limited system-SQLite test adapter for restricted environments; it is not a deployable alternative driver mode.

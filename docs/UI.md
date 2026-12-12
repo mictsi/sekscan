@@ -30,8 +30,9 @@ initialize upstream controllers on these elements.
 
 | Location | Tabs and navigation |
 |---|---|
-| `sekscan serve` | Portfolio Dashboard / Projects / All runs / Dependencies, across the configured namespace. |
-| Project | Dashboard / Runs / Dependencies. The project appears beneath Projects with its own expandable branch. |
+| `sekscan serve` | Portfolio Dashboard / Projects / All runs / Dependencies / License conflicts, across the configured namespace. |
+| [Settings](RUNNING.md#settings-editor) | Registry profiles, scan controls, scan defaults and the active JSON file on an unfiltered local dashboard. |
+| Project | Dashboard / Runs / Dependencies / License conflicts. The project appears beneath Projects with its own expandable branch. |
 | Two-run comparison | Summary / Findings / Components and licenses. The comparison is listed separately under Open view. |
 | Individual report | Dashboard / Findings / Application licenses / Inventory and SBOM / Changes / Scan health. |
 | Browser error | Same shell, HTTP status, clear recovery links; API errors keep their existing response contract. |

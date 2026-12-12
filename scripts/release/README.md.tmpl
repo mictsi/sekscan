@@ -68,10 +68,14 @@ name on every agent. `project.key` in `sekscan.json` may supply the name instead
 `--project`; an empty key is rejected even for SQLite or `--no-store` scans.
 Use explicit branches and target-kind filters when reviewing trends.
 
-Scan a built image or local archive:
+Use `docker:` for an existing local image or `registry:` for a direct pull with
+managed crane. See [image setup and authentication](docs/IMAGES.md).
+Use **Settings → Registries** to manage profiles, preview image versions and
+start scans. Run `./sekscan registries --plan` for the CLI preview.
 
 ```sh
-./sekscan scan image:my-service:build-123 --project payments-api --out image-report
+./sekscan scan registry:alpine:3.22 --registry-auth anonymous --project alpine --inventory-only
+./sekscan scan docker:my-service:build-123 --project payments-api --out image-report
 ./sekscan scan docker-archive:./image.tar --project payments-api --offline --out archive-report
 ```
 

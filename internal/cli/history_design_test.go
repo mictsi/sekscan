@@ -50,7 +50,7 @@ func TestHistoryDesignErrors(t *testing.T) {
 func TestHistorySurfacesUseSharedShell(t *testing.T) {
 	db, c := filterFixture(t)
 	h := historyHandler(db, c)
-	for _, path := range []string{"/", "/?tab=projects", "/?tab=runs", "/projects?project=service-0", "/projects?project=service-0&tab=runs", "/compare?base=service-0-run0&head=service-0-run3", "/scans/service-0-run0"} {
+	for _, path := range []string{"/", "/?tab=projects", "/?tab=runs", "/?tab=licenses", "/projects?project=service-0&tab=licenses", "/projects?project=service-0", "/projects?project=service-0&tab=runs", "/compare?base=service-0-run0&head=service-0-run3", "/scans/service-0-run0"} {
 		t.Run(path, func(t *testing.T) {
 			w := filterFetch(h, path)
 			if w.Code != 200 {

@@ -1,7 +1,7 @@
 # Batch and GitHub scanning
 
-sekscan 0.6 uses **one versioned batch manifest** for local directories and GitHub
-repositories. `schema/batch.schema.json` is the canonical JSON Schema (2020-12).
+sekscan 0.6 uses **one versioned batch manifest** for local directories, GitHub
+repositories and container images. `schema/batch.schema.json` is the canonical JSON Schema (2020-12).
 `sekscan batch schema` emits those exact embedded bytes; it does not download a schema.
 Single-repository `github` mode constructs and executes the same validated plan.
 
@@ -22,6 +22,28 @@ On Windows use `.\sekscan.exe` with the same arguments. Build instructions are i
 or CVE databases. `prepare` installs configured tools into the managed `bin/` and
 `cache/` directories even when copies exist on PATH. Batch execution does not install
 or update executables implicitly.
+
+## Image entries
+
+The [image guide](IMAGES.md) covers preparation and authentication. This example
+uses two distinct project names to retain both inventories in the portfolio.
+
+```json
+{
+  "version": 1,
+  "defaults": {"inventory_only": true},
+  "projects": [
+    {"project":"app-local","image":"app:v2","image_source":"docker","settings":{"offline":true}},
+    {"project":"app-release","image":"ghcr.io/example/app:v2","image_source":"registry","platform":"linux/amd64"}
+  ]
+}
+```
+
+Use `--registry-auth anonymous`, `auto`, `docker` or `env` on the batch command.
+The option applies only to registry entries. Select `auto` for a mix of public
+images and a single private host, or `docker` for several saved Docker logins.
+The batch file cannot supply credentials or override the login source. Global
+`--offline` blocks registry pulls. Scope it to the Docker entry in mixed batches.
 
 ## One manifest
 
@@ -65,9 +87,12 @@ schema, not separate local/GitHub configuration formats.
 |---|---|
 | `version` | Required integer `1`. This is the batch schema version, not the application configuration version. |
 | `projects` | Required array with 1–1,000 entries. |
-| `project` | Required for a local directory. Optional for GitHub; defaults to lowercase `owner/repository`. |
+| `project` | Required for a local directory or image. GitHub entries default to lowercase `owner/repository`. |
 | `path` | Local directory; relative paths resolve against the **manifest's folder**, never the current working directory. Absolute paths work. |
-| `repo_url` | GitHub repository URL or `owner/repository`; mutually exclusive with `path`. |
+| `repo_url` | GitHub repository URL or `owner/repository`. |
+| `image` | Docker or OCI image reference. Set exactly one of `path`, `repo_url` or `image`. |
+| `image_source` | For image entries, `registry` (default) or `docker` (local daemon). |
+| `platform` | Optional image platform such as `linux/arm64`. |
 | `ref` | GitHub branch, tag, or full commit SHA; omitted means resolve the repository's default branch. |
 | `subdir` | Optional relative GitHub subdirectory; it must exist and cannot escape the snapshot. |
 | `defaults`, `settings` | Boolean scan settings shared across entries or overridden per entry. |

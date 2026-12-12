@@ -50,7 +50,7 @@ func (m *Manager) assetNames(name, version string) (string, string, error) {
 		return replace.Replace(raw), replace.Replace(t.Install.Checksums), nil
 	}
 	a, e := AssetName(name, version, m.GOOS, m.GOARCH)
-	if name == "kics" || name == "sbomqs" {
+	if name == "kics" || name == "sbomqs" || name == "crane" {
 		return a, "checksums.txt", e
 	}
 	if name == "osv-scanner" {

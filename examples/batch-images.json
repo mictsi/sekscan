@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "defaults": {"inventory_only": true},
+  "projects": [
+    {
+      "project": "my-app-local",
+      "image": "my-app:build-17",
+      "image_source": "docker",
+      "settings": {"offline": true}
+    },
+    {
+      "project": "alpine",
+      "image": "alpine:3.22",
+      "image_source": "registry",
+      "platform": "linux/amd64"
+    }
+  ]
+}

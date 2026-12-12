@@ -83,3 +83,19 @@ func TestStrictSchemaKeyCaseAndDepth(t *testing.T) {
 		}
 	}
 }
+
+func TestImageManifest(t *testing.T) {
+	_, jobs, err := Load(manifestFile(t, `{"version":1,"projects":[{"project":"local","image":"app:v2","image_source":"docker"},{"project":"published","image":"ghcr.io/org/app:v2","platform":"linux/arm64"}]}`))
+	if err != nil || len(jobs) != 2 || jobs[0].Source() != "docker:app:v2" || jobs[1].Source() != "registry:ghcr.io/org/app:v2" || jobs[1].Platform != "linux/arm64" {
+		t.Fatal(jobs, err)
+	}
+	for _, entry := range []string{
+		`"image":"example.org/app","path":"."`, `"image":"example.org/app","repo_url":"org/repo"`, `"image":"app","ref":"main"`,
+		`"image":"app","image_source":"remote"`, `"image":"app","image_source":""`, `"path":".","image_source":"docker"`,
+		`"repo_url":"org/repo","platform":"linux/amd64"`, `"image":"app","platform":"--oops"`, `"image":"app","password":"withheld"`, `"image":"user:withheld@host/repo"`,
+	} {
+		if _, _, err := Load(manifestFile(t, `{"version":1,"projects":[{"project":"app",`+entry+`}]}`)); err == nil || strings.Contains(err.Error(), "withheld") {
+			t.Fatal("bad image manifest accepted or leaked", err)
+		}
+	}
+}

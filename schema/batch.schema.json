@@ -96,6 +96,15 @@
           "type": "string",
           "minLength": 1
         },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[a-zA-Z0-9._:/@\\[\\]-]+$",
+          "description": "Docker or OCI reference without credentials. A digest must be sha256."
+        },
+        "image_source": {"enum": ["docker", "registry"], "default": "registry"},
+        "platform": {"type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+/[a-z0-9_]+(/[a-z0-9._-]+)?$"},
         "repo_url": {
           "type": "string",
           "minLength": 1
@@ -114,39 +123,26 @@
       },
       "oneOf": [
         {
-          "required": [
-            "project",
-            "path"
-          ],
-          "not": {
-            "anyOf": [
-              {
-                "required": [
-                  "repo_url"
-                ]
-              },
-              {
-                "required": [
-                  "ref"
-                ]
-              },
-              {
-                "required": [
-                  "subdir"
-                ]
-              }
-            ]
-          }
+          "required": ["project", "path"],
+          "not": {"anyOf": [
+            {"required": ["repo_url"]}, {"required": ["image"]},
+            {"required": ["ref"]}, {"required": ["subdir"]},
+            {"required": ["image_source"]}, {"required": ["platform"]}
+          ]}
         },
         {
-          "required": [
-            "repo_url"
-          ],
-          "not": {
-            "required": [
-              "path"
-            ]
-          }
+          "required": ["repo_url"],
+          "not": {"anyOf": [
+            {"required": ["path"]}, {"required": ["image"]},
+            {"required": ["image_source"]}, {"required": ["platform"]}
+          ]}
+        },
+        {
+          "required": ["project", "image"],
+          "not": {"anyOf": [
+            {"required": ["path"]}, {"required": ["repo_url"]},
+            {"required": ["ref"]}, {"required": ["subdir"]}
+          ]}
         }
       ]
     }

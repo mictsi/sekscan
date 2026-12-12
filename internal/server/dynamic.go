@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+// SettingsHandler opts a workspace into the single authenticated editor endpoint.
+// Standalone reports, filtered views and all other routes remain read-only.
+type SettingsHandler interface {
+	ServeSettings(http.ResponseWriter, *http.Request)
+}
+
 // SecureHandler protects database-backed views with the same loopback/Host/origin boundary.
 func SecureHandler(address string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -27,6 +33,14 @@ func SecureHandler(address string, next http.Handler) http.Handler {
 				http.Error(w, "invalid origin", http.StatusForbidden)
 				return
 			}
+		}
+		if editor, ok := next.(SettingsHandler); ok && r.Method == http.MethodPost && r.URL.Path == "/api/settings" {
+			if r.Header.Get("Origin") != "http://"+address || len(r.Header.Values("Origin")) != 1 || r.Header.Get("Content-Type") != "application/json" {
+				http.Error(w, "same-origin JSON request required", http.StatusForbidden)
+				return
+			}
+			editor.ServeSettings(w, r)
+			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")

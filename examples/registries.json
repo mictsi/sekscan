@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "registries": [
+    {
+      "name": "public",
+      "host": "docker.io",
+      "auth": "anonymous",
+      "strategy": "stable",
+      "images": ["library/alpine", "library/redis:7-alpine"]
+    },
+    {
+      "name": "production",
+      "host": "registry.example.org:5000",
+      "auth": "env",
+      "credentials": "PROD",
+      "platform": "linux/amd64",
+      "discover": true,
+      "prefix": "payments",
+      "strategy": "stable",
+      "images": ["payments/worker:v2.1.0"]
+    },
+    {
+      "name": "packages",
+      "host": "ghcr.io",
+      "auth": "docker",
+      "strategy": "latest",
+      "images": ["example/service"]
+    }
+  ]
+}
