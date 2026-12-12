@@ -18,8 +18,8 @@ the enabled default; existing explicit false settings remain false.
 
 ## Installation and portability
 
-The default pin remains **2.1.20**. Checked on 2026-11-22: the latest upstream
-release, **2.2.1**, has no attached release assets, so it cannot be installed as
+The default pin remains **2.1.20**. Checked on 2026-12-12: the latest upstream
+release, **2.2.3**, has no attached release assets, so it cannot be installed as
 the standalone executable and matching rule bundle required by this app.
 Selecting an unavailable version fails explicitly; there is no silent fallback
 or container installation.

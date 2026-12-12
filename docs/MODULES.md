@@ -1,13 +1,13 @@
 # Production Go modules and update workflow
 
-Updated on 2026-11-22 using the repository's module updater:
+Updated on 2026-12-12 using the repository's module updater:
 
 | Dependency | Selected version |
 |---|---|
-| Go toolchain | go1.27.4 |
+| Go toolchain | go1.27.5 |
 | github.com/jackc/pgx/v5 | v5.13.0 |
 | github.com/microsoft/go-mssqldb | v1.12.0 |
-| modernc.org/sqlite | v1.63.0 |
+| modernc.org/sqlite | v1.64.0 |
 | modernc.org/libc | v1.80.1 |
 
 The minimum Go version remains 1.26.0. Direct, test, and transitive modules
@@ -48,7 +48,7 @@ API compatibility on untested platforms, or run real external SQL services.
 
 The updater's parsing and rollback have local tests with a synthetic Go-command
 fixture. Its network resolution, module verification, full application tests, and vet
-passed on 2026-11-22 with Go 1.27.4.
+passed on 2026-12-12 with Go 1.27.5.
 
 Primary references:
 - https://go.dev/dl/?mode=json

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.9 — 2026-12-12
+
+- Update to Go 1.27.5 and refresh supported Go module dependencies, preserving SQLite’s required libc pairing.
+- Retain standalone KICS 2.1.20: upstream 2.2.3 still has no release assets.
+
+
 ## 0.6.8 — 2026-11-22
 
 - Update the Go toolchain to 1.27.4 and refresh direct, test, and transitive modules, retaining SQLite’s required libc version.

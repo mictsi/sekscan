@@ -1,3 +1,12 @@
+# Release validation — 0.6.9 (2026-12-12)
+
+- Go 1.27.5: module update, checksum verification, full application tests, and vet passed.
+- Production build reports `sekscan 0.6.9 [production-drivers]`.
+- Release builder tests and vet passed; all 23 Python launcher/release-event tests passed.
+- SQLite updated to v1.64.0 with its required libc v1.80.1 pairing.
+- KICS 2.2.3 has no attached release assets; standalone pin remains 2.1.20.
+- Live scanner and external SQL service tests were not rerun. No release assets published.
+
 # Release validation — 0.6.8 (2026-11-22)
 
 - Go 1.27.4: module updater completed, module checksums verified, full application

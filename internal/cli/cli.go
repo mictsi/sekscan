@@ -27,7 +27,7 @@ import (
 	"sekscan/internal/store"
 )
 
-var Version = "0.6.8"
+var Version = "0.6.9"
 
 const help = `sekscan — local-first application and container security
 
