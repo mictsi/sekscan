@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-var cacheRoots = []string{"grype/db", "trivy/db", "trivy/java-db", "trivy/checks", "govulncheck"}
+var cacheRoots = []string{"grype/db", "trivy/db", "trivy/java-db", "trivy/checks", "govulncheck", "osv-scanner"}
 
 const bundleMax = int64(8 << 30)
 
@@ -38,7 +38,7 @@ func allowedCachePath(p string) bool {
 	return false
 }
 func safeCacheRoots(cache string) error {
-	for _, relative := range []string{".", "grype", "trivy", "grype/db", "trivy/db", "trivy/java-db", "trivy/checks", "govulncheck"} {
+	for _, relative := range append([]string{".", "grype", "trivy"}, cacheRoots...) {
 		st, err := os.Lstat(filepath.Join(cache, filepath.FromSlash(relative)))
 		if os.IsNotExist(err) {
 			continue

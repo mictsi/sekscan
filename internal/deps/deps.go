@@ -30,7 +30,12 @@ import (
 	"sekscan/internal/store"
 )
 
-var Repositories = map[string]string{"kics": "Checkmarx/kics", "syft": "anchore/syft", "grype": "anchore/grype", "trivy": "aquasecurity/trivy", "gitleaks": "gitleaks/gitleaks", "actionlint": "rhysd/actionlint", "hadolint": "hadolint/hadolint", "zizmor": "zizmorcore/zizmor", "gosec": "securego/gosec", "uv": "astral-sh/uv"}
+var Repositories = map[string]string{
+	"kics": "Checkmarx/kics", "syft": "anchore/syft", "grype": "anchore/grype", "trivy": "aquasecurity/trivy",
+	"gitleaks": "gitleaks/gitleaks", "actionlint": "rhysd/actionlint", "hadolint": "hadolint/hadolint",
+	"zizmor": "zizmorcore/zizmor", "gosec": "securego/gosec", "uv": "astral-sh/uv",
+	"sbomqs": "interlynk-io/sbomqs", "shellcheck": "koalaman/shellcheck", "osv-scanner": "google/osv-scanner",
+}
 
 type Asset struct {
 	Name   string `json:"name"`
@@ -234,7 +239,7 @@ func (m *Manager) Inspect(ctx context.Context, name string, t config.Tool) Statu
 	if name == "actionlint" || name == "gosec" || name == "govulncheck" {
 		args = []string{"-version"}
 	}
-	if name == "hadolint" || name == "zizmor" || name == "uv" {
+	if name == "hadolint" || name == "zizmor" || name == "uv" || name == "shellcheck" || name == "osv-scanner" {
 		args = []string{"--version"}
 	}
 	if len(t.VersionArgs) > 0 {
@@ -345,6 +350,21 @@ func AssetName(name, version, goos, arch string) (string, error) {
 		extension = ".zip"
 	}
 	switch name {
+	case "shellcheck", "sbomqs", "osv-scanner":
+		if goos == "windows" {
+			return "", fmt.Errorf("%s supports Linux and macOS", name)
+		}
+		switch name {
+		case "shellcheck":
+			cpu := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[arch]
+			return fmt.Sprintf("shellcheck-v%s.%s.%s.tar.gz", v, goos, cpu), nil
+		case "sbomqs":
+			cpu := map[string]string{"amd64": "x86_64", "arm64": "arm64"}[arch]
+			platform := map[string]string{"linux": "Linux", "darwin": "Darwin"}[goos]
+			return fmt.Sprintf("sbomqs_%s_%s_%s.tar.gz", v, platform, cpu), nil
+		default:
+			return "osv-scanner_" + goos + "_" + arch, nil
+		}
 	case "syft", "grype", "actionlint", "kics":
 		return fmt.Sprintf("%s_%s_%s_%s%s", name, v, goos, arch, extension), nil
 	case "gosec":
@@ -516,7 +536,7 @@ func (m *Manager) Install(ctx context.Context, name string, t config.Tool) (Inst
 			}
 		}
 	}
-	if expected == "" && (name == "zizmor" || name == "uv") && t.Install == nil {
+	if expected == "" && (name == "zizmor" || name == "uv" || name == "shellcheck") && t.Install == nil {
 		expected = strings.TrimPrefix(archive.Digest, "sha256:")
 		if len(expected) != 64 || !strings.HasPrefix(archive.Digest, "sha256:") {
 			return installed, fmt.Errorf("upstream has no SHA256 release-asset digest; refuse unverified installation")
@@ -548,13 +568,16 @@ func (m *Manager) Install(ctx context.Context, name string, t config.Tool) (Inst
 		return m.installKICSBundle(ctx, t, r, archive, b)
 	}
 	var exe []byte
-	if name == "hadolint" && t.Install == nil {
+	if (name == "hadolint" || name == "osv-scanner") && t.Install == nil {
 		exe = b
 		if len(exe) < 2 {
-			return installed, fmt.Errorf("empty Hadolint executable")
+			return installed, fmt.Errorf("empty %s executable", name)
 		}
 	} else {
 		wanted := m.executableName(name)
+		if name == "shellcheck" && t.Install == nil {
+			wanted = "shellcheck-v" + strings.TrimPrefix(r.Tag, "v") + "/" + wanted
+		}
 		if name == "uv" && strings.HasSuffix(assetName, ".tar.gz") {
 			wanted = strings.TrimSuffix(assetName, ".tar.gz") + "/" + wanted
 		}

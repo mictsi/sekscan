@@ -8,7 +8,7 @@ searchable reports. Run it against a directory, a built image, a GitHub reposito
 or a batch of projects. Store results locally in SQLite or share history through
 PostgreSQL or Microsoft SQL Server.
 
-**Current source: 0.6.11.** This source package is not a verified production
+**Current source: 0.6.12.** This source package is not a verified production
 binary distribution. It contains no scanner executables or vulnerability databases.
 See [validation and limitations](TESTING.md) before deployment. Production dependencies
 must be resolved and reviewed on a connected machine before publishing a release.
@@ -118,8 +118,15 @@ separately even when the scan returns a policy failure; do not chain it with `&&
 | zizmor | GitHub workflow/action security | Discovered workflow/action YAML | Built-in offline audits; explicit extension for other settings |
 | govulncheck | Go dependency vulnerabilities informed by call analysis | Selected modules with module-owned Go source | Managed Go SDK, dependency cache, and local vulnerability DB |
 | gosec | Go source security checks | Selected modules with module-owned Go source | `config/gosec.json` |
+| sbomqs | CycloneDX quality score and category breakdown | Opt-in for all inventory targets | Generated SBOM |
+| ShellCheck | Shell script analysis | Opt-in for source directories including GitHub checkouts | Isolated invocation per script |
+| OSV-Scanner | Vulnerability checks for versioned package URLs | Opt-in for all inventory targets | Local OSV databases by ecosystem |
 
-Applicable source checks are enabled by default. Existing explicit `false` settings
+The three opt-in checks use standalone executables. Enable them with
+`--sbomqs --shellcheck --osv-scanner` after [preparing the tools and local databases](docs/OPTIONAL-SCANNERS.md).
+`prepare --all` includes the optional binaries and OSV downloads without changing scan settings.
+
+The other applicable source checks are enabled by default. Existing explicit `false` settings
 are preserved. A non-Go target does not fail for absent Go tools; its Go checks are
 **skipped / not applicable**. A genuine Go module with loading errors remains
 incomplete. Syft failure blocks Grype—it does not mean Grype performed a clean scan.
@@ -441,7 +448,7 @@ process for immutable releases instead. See [release workflow details](docs/RELE
 For an explicit local build after dependency review:
 
 ```bash
-bash scripts/build-release.sh --version 0.6.11 --targets all
+bash scripts/build-release.sh --version 0.6.12 --targets all
 ```
 
 The ZIPs contain sekscan and documentation, **not predownloaded scanner runtimes or

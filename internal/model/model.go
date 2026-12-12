@@ -76,7 +76,16 @@ type Finding struct {
 	Exception      string        `json:"exception,omitempty"`
 }
 
+// SBOMQuality describes the generated inventory, independently of policy.
+type SBOMQuality struct {
+	Score      float64            `json:"score"`
+	Grade      string             `json:"grade"`
+	Components int                `json:"components"`
+	Categories map[string]float64 `json:"categories,omitempty"`
+}
+
 type EngineRun struct {
+	SBOMQuality      *SBOMQuality    `json:"sbom_quality,omitempty"`
 	ConfigSHA256     string          `json:"native_config_sha256,omitempty"`
 	Name             string          `json:"name"`
 	Version          string          `json:"version,omitempty"`

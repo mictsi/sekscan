@@ -59,11 +59,45 @@
   function renderCharts() {
     const total=Math.max(report.findings.length,1);clear($('severity-chart'));
     ['critical','high','medium','low','info','unknown'].forEach(s=>{const row=el('div',undefined,'chart-row'), count=report.summary.by_severity[s] || 0;const progress=el('progress');progress.max=total;progress.value=count;progress.className=s;progress.setAttribute('aria-label',s+' findings');row.append(el('span',s,'chart-label'),progress,el('span',count,'chart-value'));$('severity-chart').append(row);});
-    clear($('engine-overview'));report.engines.forEach(e=>{const row=el('div',undefined,'engine-row');const name=el('div');name.append(el('div',e.name+' '+(e.version||''),'engine-name'),el('div',at(e.checks).join(' · '),'engine-description'));row.append(name,badge(e.status));$('engine-overview').append(row);});
+    clear($('engine-overview'));
+    report.engines.forEach(e=>{
+      const row=el('div',undefined,'engine-row'), name=el('div');
+      name.append(el('div',e.name+' '+(e.version||''),'engine-name'),
+        el('div',qualityLabel(e)||at(e.checks).join(' · '),'engine-description'));
+      row.append(name,badge(e.status));
+      $('engine-overview').append(row);
+    });
   }
   function keyValues(parent, pairs) {const grid=el('div',undefined,'keyvalue');pairs.forEach(([k,v])=>{grid.append(el('div',k,'muted'),el('div',v || 'Not recorded','value'));});parent.append(grid);}
+  function qualityLabel(engine) {
+    const q=engine.sbom_quality;
+    return engine.name==='sbomqs' && Number.isFinite(q?.score)
+      ? 'CycloneDX quality '+q.score.toFixed(2)+'/10 · Grade '+q.grade : '';
+  }
   function renderHealth() {
-    clear($('health-cards'));report.engines.forEach(e=>{const card=el('article',undefined,'health-card'), h=el('h2',e.name);h.append(badge(e.status));card.append(h);keyValues(card,[['Version',e.version],['Required',e.required?'Yes':'No'],['Checks',at(e.checks).join(', ')],['Duration',(e.duration_ms/1000).toFixed(2)+' seconds'],['Executable',e.executable],['SHA-256',e.executable_sha256],['Diagnostics',e.error || 'No execution error'],['Database',e.database?JSON.stringify(e.database,null,2):'No database metadata recorded for this engine']]);$('health-cards').append(card);});
+    clear($('health-cards'));
+    report.engines.forEach(e=>{
+      const card=el('article',undefined,'health-card'), h=el('h2',e.name);
+      h.append(badge(e.status));
+      card.append(h);
+      const quality=qualityLabel(e);
+      if(quality) {
+        card.append(el('h3',quality),el('p','This score measures the quality of the generated SBOM. It does not affect the security policy decision.'));
+        const rows=[['SBOM components',String(e.sbom_quality.components)]];
+        for(const [name,value] of Object.entries(e.sbom_quality.categories||{})){
+          if(Number.isFinite(value))rows.push([name,value.toFixed(2)+'/10']);
+        }
+        keyValues(card,rows);
+      }
+      const fields=[['Version',e.version],['Required',e.required?'Yes':'No'],['Checks',at(e.checks).join(', ')],
+        ['Duration',(e.duration_ms/1000).toFixed(2)+' seconds'],['Executable',e.executable],
+        ['SHA-256',e.executable_sha256],['Diagnostics',e.error || 'No execution error']];
+      if(e.name==='osv-scanner' && Array.isArray(e.database)){
+        e.database.forEach(db=>fields.push(['OSV '+db.database,db.state+' · '+(db.built_at||'Date unavailable')]));
+      } else if(e.database)fields.push(['Database',JSON.stringify(e.database,null,2)]);
+      keyValues(card,fields);
+      $('health-cards').append(card);
+    });
     if(report.source){const card=el('article',undefined,'health-card');card.append(el('h2','Source provenance'));keyValues(card,[['Repository',report.source.repository],['Requested ref',report.source.requested_ref||'Default branch'],['Resolved ref',report.source.resolved_ref],['Commit',report.source.revision],['Subdirectory',report.source.subdir||'Repository root'],['Archive SHA-256',report.source.archive_sha256],['Batch',report.batch_id]]);$('health-cards').prepend(card);}
     clear($('warnings'));at(report.warnings).forEach(w=>$('warnings').append(el('li',w)));
   }

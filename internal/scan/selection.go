@@ -57,6 +57,11 @@ func selectInputs(ctx context.Context, target model.Target, selector string, exc
 		lower := strings.ToLower(name)
 		match := false
 		switch selector {
+		case "shell-scripts":
+			switch filepath.Ext(lower) {
+			case ".sh", ".bash", ".ksh", ".dash", ".bats":
+				match = true
+			}
 		case "iac":
 			match = kicsInput(name)
 		case "dockerfiles":
@@ -82,7 +87,8 @@ func selectInputs(ctx context.Context, target model.Target, selector string, exc
 			}
 			return nil
 		}
-		if !match {
+		checkInterpreter := selector == "shell-scripts" && filepath.Ext(name) == "" && d.Type().IsRegular()
+		if !match && !checkInterpreter {
 			return nil
 		}
 		info, err := d.Info()
@@ -94,6 +100,14 @@ func selectInputs(ctx context.Context, target model.Target, selector string, exc
 		}
 		if err = config.WithinDirectory(target.Value, p); err != nil {
 			return err
+		}
+		if checkInterpreter {
+			if info.Mode().Perm()&0111 == 0 {
+				return nil
+			}
+			if match, err = shellInterpreter(p); err != nil || !match {
+				return err
+			}
 		}
 		if selector == "source" {
 			if len(paths) == 0 {
@@ -126,6 +140,7 @@ func ToolsForTarget(ctx context.Context, c config.Config, target model.Target) (
 	core := c
 	core.Extensions = nil
 	core.Checks.KICS = false
+	core.Checks.ShellCheck = false
 	core.Checks.Hadolint = false
 	core.Checks.Zizmor = false
 	core.Checks.Govulncheck = false

@@ -75,6 +75,37 @@ func TestBatchDefaultCheckOverrides(t *testing.T) {
 	}
 }
 func boolPtr(b bool) *bool { return &b }
+
+func TestStandaloneBatchSettings(t *testing.T) {
+	cleanRuntimeEnv(t)
+	home := t.TempDir()
+	path := filepath.Join(home, "projects.json")
+	if err := os.WriteFile(path, []byte(`{"version":1,"defaults":{"osv_scanner":true,"shellcheck":true,"sbomqs":true},"projects":[{"project":"app","path":".","settings":{"shellcheck":false}}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, jobs, err := batch.Load(path)
+	if err != nil || len(jobs) != 1 {
+		t.Fatal(err, jobs)
+	}
+	c := configureJob(config.Default(), jobs[0])
+	if c.Checks.ShellCheck || !c.Checks.SBOMQS || !c.Checks.OSVScanner {
+		t.Fatal(c.Checks)
+	}
+	var out, errs bytes.Buffer
+	if code := Run(context.Background(), []string{"batch", path, "--no-config", "--home", home, "--dry-run", "--osv-scanner=false", "--sbomqs=false", "--shellcheck"}, &out, &errs); code != 0 {
+		t.Fatal(code, errs.String())
+	}
+	var plan struct {
+		Projects []batch.Job `json:"projects"`
+	}
+	if err = json.Unmarshal(out.Bytes(), &plan); err != nil || len(plan.Projects) != 1 {
+		t.Fatal(err, out.String())
+	}
+	c = configureJob(c, plan.Projects[0])
+	if !c.Checks.ShellCheck || c.Checks.SBOMQS || c.Checks.OSVScanner {
+		t.Fatal(c.Checks)
+	}
+}
 func TestScanExplicitFalseDisablesDefaultExtensions(t *testing.T) {
 	cfg, home := batchFixture(t)
 	c, err := config.Load(cfg)

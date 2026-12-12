@@ -1,6 +1,7 @@
 package deps
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -23,19 +24,28 @@ import (
 // PublicDownload is limited to official runtime/database endpoints. It never sends
 // GitHub credentials. An injected client may change transport, not host validation.
 func PublicDownload(ctx context.Context, client *http.Client, address string, max int64) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := PublicDownloadTo(ctx, client, address, max, &buf); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// PublicDownloadTo streams large archives without buffering them in memory.
+func PublicDownloadTo(ctx context.Context, client *http.Client, address string, max int64, dst io.Writer) error {
 	allowed := func(u *url.URL) bool {
 		if u.Scheme != "https" || u.User != nil || u.Port() != "" {
 			return false
 		}
 		switch u.Hostname() {
-		case "go.dev", "dl.google.com", "proxy.golang.org", "vuln.go.dev":
+		case "go.dev", "dl.google.com", "proxy.golang.org", "vuln.go.dev", "osv-vulnerabilities.storage.googleapis.com":
 			return true
 		}
 		return false
 	}
 	u, err := url.Parse(address)
 	if err != nil || !allowed(u) {
-		return nil, fmt.Errorf("unapproved runtime/database URL")
+		return fmt.Errorf("unapproved runtime/database URL")
 	}
 	c := http.Client{Timeout: 15 * time.Minute}
 	if client != nil {
@@ -50,25 +60,25 @@ func PublicDownload(ctx context.Context, client *http.Client, address string, ma
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.Header.Set("User-Agent", "sekscan")
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("runtime/database download failed: %w", err)
+		return fmt.Errorf("runtime/database download failed: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("runtime/database endpoint returned HTTP %d", resp.StatusCode)
+		return fmt.Errorf("runtime/database endpoint returned HTTP %d", resp.StatusCode)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
+	n, err := io.Copy(dst, io.LimitReader(resp.Body, max+1))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if int64(len(b)) > max {
-		return nil, fmt.Errorf("runtime/database download exceeds limit")
+	if n > max {
+		return fmt.Errorf("runtime/database download exceeds limit")
 	}
-	return b, nil
+	return nil
 }
 
 type goFile struct {

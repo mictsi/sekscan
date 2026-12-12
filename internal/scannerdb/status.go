@@ -207,6 +207,11 @@ func Selected(c config.Config, all bool) map[string]bool {
 func Statuses(ctx context.Context, c config.Config, m *deps.Manager, all, java bool) []Status {
 	selected := Selected(c, all)
 	out := []Status{}
+	if selected["osv-scanner"] {
+		for _, ecosystem := range c.OSVEcosystems {
+			out = append(out, InspectOSV(c, ecosystem))
+		}
+	}
 	if selected["govulncheck"] {
 		out = append(out, InspectGovulncheck(c))
 	}

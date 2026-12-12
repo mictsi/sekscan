@@ -55,6 +55,9 @@
         "no_store": {
           "type": "boolean"
         },
+        "sbomqs": {"type": "boolean", "description": "Score the CycloneDX inventory with sbomqs."},
+        "shellcheck": {"type": "boolean", "description": "Check selected shell scripts with ShellCheck."},
+        "osv_scanner": {"type": "boolean", "description": "Check application packages against local OSV databases."},
         "kics": {"type": "boolean", "description": "Enable standalone KICS IaC checks; omitted inherits application defaults."},
         "hadolint": {
           "type": "boolean",

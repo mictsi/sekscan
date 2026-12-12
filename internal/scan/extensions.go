@@ -189,7 +189,7 @@ func (s *Scanner) runExtension(ctx context.Context, r *model.Report, o Options, 
 	// Run one Dockerfile/workflow/module at a time. This avoids command-line limits
 	// and lets us keep evidence from successful inputs when another input fails.
 	groups := [][]string{inputs}
-	if e.When == "go-modules" || e.When == "dockerfiles" || e.When == "workflows" {
+	if e.When == "go-modules" || e.When == "dockerfiles" || e.When == "workflows" || e.When == "shell-scripts" {
 		groups = nil
 		for _, p := range inputs {
 			groups = append(groups, []string{p})
@@ -284,6 +284,11 @@ func (s *Scanner) runExtension(ctx context.Context, r *model.Report, o Options, 
 			if runErr == nil {
 				var findings []model.Finding
 				switch e.Parser {
+				case "shellcheck-json1":
+					findings, runErr = ParseShellCheck(b)
+					if runErr == nil && e.Builtin && (result.ExitCode == 1) != (len(findings) > 0) {
+						runErr = fmt.Errorf("ShellCheck findings disagree with exit code")
+					}
 				case "hadolint-json":
 					findings, runErr = ParseHadolint(b)
 				case "gosec-json":

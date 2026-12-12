@@ -93,3 +93,33 @@ func TestKICSExplicitDisable(t *testing.T) {
 		t.Fatal("standalone release pin missing")
 	}
 }
+
+func TestStandaloneCheckControls(t *testing.T) {
+	c := Default()
+	if c.Checks.ShellCheck || c.Checks.SBOMQS || c.Checks.OSVScanner {
+		t.Fatal("optional checks enabled unexpectedly")
+	}
+	c.Checks = Checks{SBOMQS: true, ShellCheck: true, OSVScanner: true}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"sbomqs", "osv-scanner", "shellcheck"} {
+		if !containsTool(c.RequiredTools(), name) {
+			t.Fatal("missing tool", name)
+		}
+		original := c.Tools[name]
+		tool := original
+		tool.ExtraArgs = []string{"--other-input"}
+		c.Tools[name] = tool
+		if err := c.Validate(); err == nil {
+			t.Fatal("accepted extra args", name)
+		}
+		c.Tools[name] = original
+	}
+	for _, ecosystems := range [][]string{{}, {"../tmp"}, {"npm", "npm"}, {"unknown"}} {
+		c.OSVEcosystems = ecosystems
+		if err := c.Validate(); err == nil {
+			t.Fatal("accepted invalid OSV settings", ecosystems)
+		}
+	}
+}

@@ -118,7 +118,7 @@ func (s *Scanner) Run(ctx context.Context, o Options) (*model.Report, error) {
 	}
 	s.Logger.Info("scanner workspace", "bin", s.Deps.Dir, "cache", o.Cache, "portable", s.Config.Portable, "offline", o.Offline)
 
-	runTool := func(name string, checks []string, args []string, parse func([]byte) error) bool {
+	runTool := func(name string, checks []string, args []string, parse func([]byte, int) error, successCodes ...int) bool {
 		tool := s.Config.Tools[name]
 		status := s.Deps.Inspect(ctx, name, tool)
 		er := model.EngineRun{Name: name, Version: status.Version, Executable: status.Path, ExecutableSHA256: status.SHA256, Status: "failed", Required: true, Checks: checks}
@@ -136,11 +136,11 @@ func (s *Scanner) Run(ctx context.Context, o Options) (*model.Report, error) {
 			return false
 		}
 		s.Logger.Info("scanner started", "engine", name, "version", status.Version)
-		result, err := s.Executor.Run(ctx, runner.Request{Executable: status.Path, Args: s.Deps.CommandArgs(name, s.Config.Tools[name], args), Dir: temp, Env: env, Timeout: timeout, MaxOutput: max})
+		result, err := s.Executor.Run(ctx, runner.Request{Executable: status.Path, Args: s.Deps.CommandArgs(name, s.Config.Tools[name], args), Dir: temp, Env: env, Timeout: timeout, MaxOutput: max, SuccessCodes: successCodes})
 		er.DurationMS = result.Duration.Milliseconds()
 		s.saveDiagnostics(name, result.Stderr)
 		if err == nil {
-			err = parse(result.Stdout)
+			err = parse(result.Stdout, result.ExitCode)
 		}
 		if err == nil {
 			er.Status = "completed"
@@ -196,7 +196,7 @@ func (s *Scanner) Run(ctx context.Context, o Options) (*model.Report, error) {
 	if s.Config.Checks.Licenses {
 		inventoryChecks = append(inventoryChecks, "license")
 	}
-	inventoryOK := runTool("syft", inventoryChecks, syftArgs, func(b []byte) error {
+	inventoryOK := runTool("syft", inventoryChecks, syftArgs, func(b []byte, _ int) error {
 		identity, err := ParseSyft(b, inventory)
 		if err != nil {
 			return err
@@ -224,10 +224,11 @@ func (s *Scanner) Run(ctx context.Context, o Options) (*model.Report, error) {
 		}
 		return nil
 	})
+	s.runSBOMChecks(r, o.Cache, temp, inventory, inventoryOK, runTool)
 	if s.Config.Checks.Vulnerabilities {
 		if inventoryOK {
 			var database json.RawMessage
-			runTool("grype", []string{"vulnerability"}, []string{"--config", filepath.Join(temp, "empty.yaml"), "-o", "json", "--", "sbom:" + nativeSBOM}, func(b []byte) error {
+			runTool("grype", []string{"vulnerability"}, []string{"--config", filepath.Join(temp, "empty.yaml"), "-o", "json", "--", "sbom:" + nativeSBOM}, func(b []byte, _ int) error {
 				findings, db, err := ParseGrype(b, inventory)
 				if err != nil {
 					return err
@@ -295,7 +296,7 @@ func (s *Scanner) Run(ctx context.Context, o Options) (*model.Report, error) {
 			} else {
 				args = append(args, "--", o.Target.Value)
 			}
-			runTool("trivy", checks, args, func(b []byte) error {
+			runTool("trivy", checks, args, func(b []byte, _ int) error {
 				findings, err := ParseTrivy(b, inventory)
 				if err != nil {
 					return err
@@ -348,7 +349,7 @@ func (s *Scanner) Run(ctx context.Context, o Options) (*model.Report, error) {
 				return nil, e
 			}
 			resultPath := filepath.Join(temp, "gitleaks.json")
-			runTool("gitleaks", []string{"secret"}, []string{"dir", "--config", configPath, "--gitleaks-ignore-path", filepath.Join(temp, "ignore"), "--ignore-gitleaks-allow", "--report-format", "json", "--report-path", resultPath, "--redact=100", "--exit-code", "0", "--no-banner", "--", o.Target.Value}, func(_ []byte) error {
+			runTool("gitleaks", []string{"secret"}, []string{"dir", "--config", configPath, "--gitleaks-ignore-path", filepath.Join(temp, "ignore"), "--ignore-gitleaks-allow", "--report-format", "json", "--report-path", resultPath, "--redact=100", "--exit-code", "0", "--no-banner", "--", o.Target.Value}, func(_ []byte, _ int) error {
 				b, err := store.Read(resultPath, max)
 				if err != nil {
 					return err

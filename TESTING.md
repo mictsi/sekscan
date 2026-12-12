@@ -1,3 +1,14 @@
+# Release validation — 0.6.12 (2026-12-12)
+
+- Go 1.27.5 verified the module checksums. Application tests, race tests, vet,
+  release builder tests and release builder vet passed.
+- The Linux amd64 build reported `sekscan 0.6.12 [production-drivers]`.
+  All 23 launcher and release-event tests and 14 history smoke checks passed.
+- Before the version bump, two GitHub inventory batches and one offline batch
+  completed on five projects using Syft and sbomqs. ShellCheck and OSV-Scanner
+  returned the expected diagnostics on five synthetic projects.
+- Live PostgreSQL and SQL Server tests were outside this validation.
+
 # Release validation — 0.6.11 (2026-12-12)
 
 - The dependency search passed the Go suite, race tests, vet and 14 history smoke checks.

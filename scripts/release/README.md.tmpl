@@ -45,6 +45,10 @@ runtimes as needed, but not arbitrary custom runtimes or PostgreSQL/SQL Server s
 Compatible native distributions are required; see docs/DEFAULT-SCANNERS.md and
 TESTING.md. Pin reviewed tool versions with `deps lock` for CI.
 
+`--all` includes sbomqs, ShellCheck, OSV-Scanner and the configured OSV ecosystem
+databases. The checks are opt-in. See docs/OPTIONAL-SCANNERS.md for configuration,
+scan flags and offline preparation.
+
 Existing explicit false flags remain unchanged. To enable the expanded suite without
 replacing an old config, use `config enable-default-scanners --config sekscan.json
 --out sekscan-expanded.json`, then select the new file during preparation and scanning.

@@ -50,13 +50,16 @@ func (m *Manager) assetNames(name, version string) (string, string, error) {
 		return replace.Replace(raw), replace.Replace(t.Install.Checksums), nil
 	}
 	a, e := AssetName(name, version, m.GOOS, m.GOARCH)
-	if name == "kics" {
+	if name == "kics" || name == "sbomqs" {
 		return a, "checksums.txt", e
+	}
+	if name == "osv-scanner" {
+		return a, "osv-scanner_SHA256SUMS", e
 	}
 	if name == "hadolint" {
 		return a, "checksums.sha256", e
 	}
-	if name == "zizmor" || name == "uv" {
+	if name == "zizmor" || name == "uv" || name == "shellcheck" {
 		return a, "", e
 	}
 	return a, name + "_" + strings.TrimPrefix(version, "v") + "_checksums.txt", e

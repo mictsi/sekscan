@@ -128,6 +128,11 @@ func (c Config) validateWorkspace() error {
 	return nil
 }
 func validateTool(name string, t Tool) error {
+	if name == "sbomqs" || name == "shellcheck" || name == "osv-scanner" {
+		if len(t.ExtraArgs) != 0 || len(t.CommandArgs) != 0 || t.NativeConfig != "" {
+			return fmt.Errorf("%s uses controlled arguments and configuration", name)
+		}
+	}
 	for _, arg := range t.CommandArgs {
 		if strings.ContainsAny(arg, "\x00\r\n") {
 			return fmt.Errorf("invalid command_args for %s", name)

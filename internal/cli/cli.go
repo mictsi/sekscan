@@ -27,7 +27,7 @@ import (
 	"sekscan/internal/store"
 )
 
-var Version = "0.6.11"
+var Version = "0.6.12"
 
 const help = `sekscan — local-first application and container security
 
@@ -58,7 +58,7 @@ Targets:
   docker-archive:./image.tar   docker save archive
   oci-archive:./image.tar      OCI archive
   oci-layout:./image-layout    OCI layout (engine support may vary)
-  sbom:./sbom.json             inventory + Grype + license policy only
+  sbom:./sbom.json             inventory, SBOM checks and license policy
 
 Start:
   sekscan init
@@ -210,6 +210,9 @@ func scanCommand(ctx context.Context, args []string, out, errOut io.Writer) (int
 	for _, name := range []string{"hadolint", "zizmor", "govulncheck", "gosec", "kics"} {
 		extraChecks[name] = f.Bool(name, false, "override this default check; use =false to disable")
 	}
+	extraChecks["sbomqs"] = f.Bool("sbomqs", false, "score the generated CycloneDX SBOM")
+	extraChecks["shellcheck"] = f.Bool("shellcheck", false, "analyze selected shell scripts")
+	extraChecks["osv-scanner"] = f.Bool("osv-scanner", false, "check packages against local OSV databases")
 	withGitleaks := f.Bool("gitleaks", false, "override default Gitleaks scan; use =false to disable")
 	withActionlint := f.Bool("actionlint", false, "override default actionlint scan; use =false to disable")
 	withTrivyVuln := f.Bool("trivy-vuln", false, "also scan vulnerabilities with Trivy")
@@ -267,6 +270,15 @@ func scanCommand(ctx context.Context, args []string, out, errOut io.Writer) (int
 	}
 	if visited["govulncheck"] {
 		c.Checks.Govulncheck = *extraChecks["govulncheck"]
+	}
+	if visited["sbomqs"] {
+		c.Checks.SBOMQS = *extraChecks["sbomqs"]
+	}
+	if visited["shellcheck"] {
+		c.Checks.ShellCheck = *extraChecks["shellcheck"]
+	}
+	if visited["osv-scanner"] {
+		c.Checks.OSVScanner = *extraChecks["osv-scanner"]
 	}
 	if visited["kics"] {
 		c.Checks.KICS = *extraChecks["kics"]
@@ -384,6 +396,11 @@ func scanCommand(ctx context.Context, args []string, out, errOut io.Writer) (int
 	persistReport(ctx, c, r, output, log)
 	if e = report.Write(output, r); e != nil {
 		return 0, e
+	}
+	for _, engine := range r.Engines {
+		if q := engine.SBOMQuality; q != nil {
+			fmt.Fprintf(out, "CycloneDX quality %.2f/10 · Grade %s (sbomqs)\n", q.Score, q.Grade)
+		}
 	}
 	fmt.Fprintf(out, "%s: %d components, %d findings, %d failures, %d reviews\nReport: %s\n", strings.ToUpper(r.Status), r.Summary.Components, r.Summary.Findings, r.Summary.Failures, r.Summary.Reviews, filepath.Join(output, "index.html"))
 	return r.ExitCode, nil
@@ -909,6 +926,14 @@ func dbCommand(ctx context.Context, args []string, out, errOut io.Writer) error 
 			continue
 		}
 		log.Info("scanner data update command completed", "engine", command.name, "database", command.label)
+	}
+	if required["osv-scanner"] {
+		for _, ecosystem := range c.OSVEcosystems {
+			log.Info("updating scanner data", "engine", "osv-scanner", "database", ecosystem)
+			if err := scannerdb.UpdateOSV(ctx, c, manager.Client, ecosystem); err != nil {
+				failures = append(failures, "OSV "+ecosystem+": "+err.Error())
+			}
+		}
 	}
 	if required["govulncheck"] {
 		log.Info("updating scanner data", "engine", "govulncheck", "cache", cache)

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.6.12 — 2026-12-12
+
+- Add optional standalone sbomqs, ShellCheck and OSV-Scanner checks to single-project, GitHub and batch scans.
+- Show CycloneDX quality in reports and include OSV database preparation, age checks and offline transfer.
+
 ## 0.6.11 — 2026-12-12
 
 - Search dependencies across the latest stored scans or within one project. Filter by version and ecosystem, inspect file locations and review incomplete or stale coverage.

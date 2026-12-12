@@ -38,6 +38,7 @@ func (m *Manager) Environment(offline bool) ([]string, error) {
 		"TRIVY_DISABLE_TELEMETRY=true",
 		"DISABLE_CRASH_REPORT=0",
 		"SYFT_CACHE_DIR=" + filepath.Join(cache, "syft"),
+		"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=" + filepath.Join(cache, "osv-scanner"),
 	}
 	if m.Portable {
 		dirs := map[string]string{

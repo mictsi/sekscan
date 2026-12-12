@@ -19,6 +19,10 @@ const MaxProjects = 1000
 // Settings are deliberately not executable definitions or security policy overrides.
 // Pointer values distinguish an omitted setting from an explicit false.
 type Settings struct {
+	SBOMQS     *bool `json:"sbomqs,omitempty"`
+	ShellCheck *bool `json:"shellcheck,omitempty"`
+	OSVScanner *bool `json:"osv_scanner,omitempty"`
+
 	KICS        *bool `json:"kics,omitempty"`
 	Hadolint    *bool `json:"hadolint,omitempty"`
 	Zizmor      *bool `json:"zizmor,omitempty"`
@@ -74,6 +78,15 @@ func Merge(a, b Settings) Settings {
 	}
 	if b.Actionlint != nil {
 		a.Actionlint = b.Actionlint
+	}
+	if b.SBOMQS != nil {
+		a.SBOMQS = b.SBOMQS
+	}
+	if b.ShellCheck != nil {
+		a.ShellCheck = b.ShellCheck
+	}
+	if b.OSVScanner != nil {
+		a.OSVScanner = b.OSVScanner
 	}
 	if b.KICS != nil {
 		a.KICS = b.KICS

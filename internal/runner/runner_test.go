@@ -64,9 +64,12 @@ func TestTimeout(t *testing.T) {
 func TestSanitizeEnvironment(t *testing.T) {
 	t.Setenv("TRIVY_SEVERITY", "LOW")
 	t.Setenv("TRIVY_PASSWORD", "credential")
+	for _, name := range []string{"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY", "SHELLCHECK_OPTS", "INTERLYNK_SECURITY_TOKEN", "SBOMQS_CONFIG"} {
+		t.Setenv(name, "untrusted-parent")
+	}
 	env := Environment("GRYPE_DB_AUTO_UPDATE=false")
 	for _, s := range env {
-		if strings.HasPrefix(s, "TRIVY_SEVERITY=") {
+		if strings.HasPrefix(s, "TRIVY_SEVERITY=") || strings.HasSuffix(s, "=untrusted-parent") {
 			t.Fatal("inherited policy")
 		}
 	}

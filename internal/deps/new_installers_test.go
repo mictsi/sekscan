@@ -17,12 +17,14 @@ import (
 	"sekscan/internal/runner"
 )
 
-func TestManagedHadolintAndZizmorReleaseInstall(t *testing.T) {
-	for _, name := range []string{"hadolint", "zizmor"} {
+func TestManagedReleaseInstallAndTampering(t *testing.T) {
+	for _, name := range []string{"hadolint", "zizmor", "shellcheck", "sbomqs", "osv-scanner"} {
 		t.Run(name, func(t *testing.T) {
 			blob := []byte("portable binary fixture")
-			if name == "zizmor" {
-				blob = tarArchive(t, []string{"zizmor"}, 0)
+			if name == "zizmor" || name == "sbomqs" {
+				blob = tarArchive(t, []string{name}, 0)
+			} else if name == "shellcheck" {
+				blob = tarArchive(t, []string{"shellcheck-v1.2.3/shellcheck"}, 0)
 			}
 			sum := sha256.Sum256(blob)
 			digest := hex.EncodeToString(sum[:])
@@ -40,8 +42,9 @@ func TestManagedHadolintAndZizmorReleaseInstall(t *testing.T) {
 						hash = strings.Repeat("0", 64)
 					}
 					assets := []Asset{{Name: asset, URL: base + "/asset", Digest: "sha256:" + hash}}
-					if name == "hadolint" {
-						assets = append(assets, Asset{Name: "checksums.sha256", URL: base + "/checksums"})
+					manifest := map[string]string{"hadolint": "checksums.sha256", "sbomqs": "checksums.txt", "osv-scanner": "osv-scanner_SHA256SUMS"}[name]
+					if manifest != "" {
+						assets = append(assets, Asset{Name: manifest, URL: base + "/checksums"})
 					}
 					json.NewEncoder(w).Encode(Release{Tag: "v1.2.3", Assets: assets})
 				case r.URL.Path == "/asset":
@@ -55,6 +58,7 @@ func TestManagedHadolintAndZizmorReleaseInstall(t *testing.T) {
 			defer server.Close()
 			base = server.URL
 			c := config.Default()
+			c.Tools[name] = config.Tool{Version: "latest"}
 			c.ResolvePaths(t.TempDir())
 			m := NewConfigured("", c)
 			m.APIBase, m.Client, m.GOOS, m.GOARCH = base, server.Client(), "linux", "amd64"
@@ -74,6 +78,22 @@ func TestManagedHadolintAndZizmorReleaseInstall(t *testing.T) {
 				t.Fatal("release digest mismatch accepted")
 			}
 		})
+	}
+}
+
+func TestStandaloneReleaseAssetNames(t *testing.T) {
+	for _, tc := range []struct{ name, platform, arch, want string }{
+		{"shellcheck", "darwin", "arm64", "shellcheck-v1.2.3.darwin.aarch64.tar.gz"},
+		{"shellcheck", "linux", "amd64", "shellcheck-v1.2.3.linux.x86_64.tar.gz"},
+		{"osv-scanner", "darwin", "amd64", "osv-scanner_darwin_amd64"},
+		{"osv-scanner", "linux", "arm64", "osv-scanner_linux_arm64"},
+		{"sbomqs", "linux", "amd64", "sbomqs_1.2.3_Linux_x86_64.tar.gz"},
+		{"sbomqs", "darwin", "arm64", "sbomqs_1.2.3_Darwin_arm64.tar.gz"},
+	} {
+		got, err := AssetName(tc.name, "v1.2.3", tc.platform, tc.arch)
+		if err != nil || got != tc.want {
+			t.Fatal(tc, got, err)
+		}
 	}
 }
 

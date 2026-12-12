@@ -25,6 +25,9 @@ func analyzerLocation(engine, root, cwd string, inputs []string, raw string) (st
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(cwd, p)
 		}
+		if engine == "shellcheck" && (len(inputs) != 1 || filepath.Clean(p) != filepath.Clean(inputs[0])) {
+			return "", fmt.Errorf("ShellCheck returned a location outside the selected input")
+		}
 		if err = config.WithinDirectory(root, p); err != nil {
 			return "", fmt.Errorf("analyzer returned a location outside the selected source target or through a symlink")
 		}

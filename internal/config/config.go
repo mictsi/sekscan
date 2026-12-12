@@ -32,6 +32,9 @@ type Tool struct {
 	SHA256       string         `json:"sha256,omitempty"` // Optional independent archive pin.
 }
 type Checks struct {
+	SBOMQS               bool `json:"sbomqs"`
+	ShellCheck           bool `json:"shellcheck"`
+	OSVScanner           bool `json:"osv_scanner"`
 	KICS                 bool `json:"kics"`
 	Hadolint             bool `json:"hadolint"`
 	Zizmor               bool `json:"zizmor"`
@@ -79,7 +82,7 @@ type ScopeOverride struct {
 }
 type Extension struct {
 	When             string   `json:"when,omitempty"`   // go-modules, workflows, dockerfiles, iac, source, or all.
-	Parser           string   `json:"parser,omitempty"` // sarif, hadolint-json, gosec-json, kics-json.
+	Parser           string   `json:"parser,omitempty"` // sarif, hadolint-json, gosec-json, kics-json, shellcheck-json1.
 	Category         string   `json:"category,omitempty"`
 	Offline          bool     `json:"offline,omitempty"` // Trusted assertion; not a network sandbox.
 	RequiresTools    []string `json:"requires_tools,omitempty"`
@@ -142,6 +145,7 @@ type Config struct {
 	Timeout           string          `json:"timeout"`
 	MaxOutputMB       int             `json:"max_output_mb"`
 	MaxDBAge          string          `json:"max_db_age"`
+	OSVEcosystems     []string        `json:"osv_ecosystems"`
 	LicenseFull       bool            `json:"license_full"`
 	Extensions        []Extension     `json:"extensions"`
 }
@@ -149,11 +153,12 @@ type Config struct {
 func Default() Config {
 	return Config{
 		Version: 2, Portable: true,
-		Paths:   Paths{Bin: "bin", Cache: "cache", Logs: "logs", Data: "data"},
-		Storage: Storage{Enabled: true, Driver: "sqlite", Path: "data/sekscan.db", DSNEnv: "SEKSCAN_DB_DSN", Required: true, AutoMigrate: true, Timeout: "30s", MaxOpenConns: 4, StoreArtifacts: true, MaxArtifactMB: 64},
-		Project: Project{Namespace: "default"},
-		Tools:   DefaultTools(),
-		Checks:  DefaultChecks(),
+		Paths:         Paths{Bin: "bin", Cache: "cache", Logs: "logs", Data: "data"},
+		Storage:       Storage{Enabled: true, Driver: "sqlite", Path: "data/sekscan.db", DSNEnv: "SEKSCAN_DB_DSN", Required: true, AutoMigrate: true, Timeout: "30s", MaxOpenConns: 4, StoreArtifacts: true, MaxArtifactMB: 64},
+		Project:       Project{Namespace: "default"},
+		Tools:         DefaultTools(),
+		Checks:        DefaultChecks(),
+		OSVEcosystems: []string{"Go", "Maven", "npm", "NuGet", "Packagist", "PyPI", "RubyGems", "crates.io"},
 		Policy: Policy{FailAt: "high", UnknownSeverity: "review", FailOnReview: true, VulnerabilityScopes: []string{"application", "operating-system", "unknown"}, Licenses: LicensePolicy{
 			Allow: []string{"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense", "CC0-1.0"}, Deny: []string{}, Unlisted: "review", Unknown: "review", Conflict: "review",
 		}},
@@ -299,6 +304,17 @@ func (c Config) Validate() error {
 		}
 	}
 	seen = map[string]bool{"syft": true, "grype": true, "trivy": true, "gitleaks": true, "actionlint": true}
+	if err := c.validateOSV(); err != nil {
+		return err
+	}
+	for name, enabled := range map[string]bool{"sbomqs": c.Checks.SBOMQS, "osv-scanner": c.Checks.OSVScanner} {
+		if enabled {
+			if _, ok := c.Tools[name]; !ok {
+				return fmt.Errorf("missing tool %s", name)
+			}
+			seen[name] = true
+		}
+	}
 	for _, e := range c.EffectiveExtensions() {
 		if !safeName.MatchString(e.Name) || seen[e.Name] || (e.Executable == "" && e.Tool == "") {
 			return fmt.Errorf("extensions require unique safe names and an executable")
@@ -312,10 +328,10 @@ func (c Config) Validate() error {
 				return fmt.Errorf("extension must select tool or executable, not both")
 			}
 		}
-		if e.When != "" && e.When != "all" && e.When != "source" && e.When != "go-modules" && e.When != "workflows" && e.When != "dockerfiles" && e.When != "iac" {
+		if e.When != "" && e.When != "all" && e.When != "source" && e.When != "go-modules" && e.When != "workflows" && e.When != "dockerfiles" && e.When != "iac" && e.When != "shell-scripts" {
 			return fmt.Errorf("invalid extension when selector %q", e.When)
 		}
-		if e.Parser != "" && e.Parser != "sarif" && e.Parser != "hadolint-json" && e.Parser != "gosec-json" && e.Parser != "kics-json" {
+		if e.Parser != "" && e.Parser != "sarif" && e.Parser != "hadolint-json" && e.Parser != "gosec-json" && e.Parser != "kics-json" && e.Parser != "shellcheck-json1" {
 			return fmt.Errorf("invalid extension parser %q", e.Parser)
 		}
 		if e.Category != "" && e.Category != "code" && e.Category != "misconfiguration" && e.Category != "vulnerability" {
@@ -371,6 +387,12 @@ func validScope(s string) bool {
 }
 func (c Config) RequiredTools() []string {
 	out := []string{"syft"}
+	if c.Checks.SBOMQS {
+		out = append(out, "sbomqs")
+	}
+	if c.Checks.OSVScanner {
+		out = append(out, "osv-scanner")
+	}
 	if c.Checks.Vulnerabilities {
 		out = append(out, "grype")
 	}

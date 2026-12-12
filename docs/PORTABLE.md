@@ -18,7 +18,7 @@ CI must explicitly supply `--config ./workspace/sekscan.json`; it must be a trus
 file. `prepare` installs every missing configured tool, even when another copy is
 available on the machine. It checks releases and upgrades unpinned managed copies
 only with `--update-tools`. Pinned versions and SHA-256 pins are respected. Installing
-one copy does not alter the system installation. Syft, Grype, Trivy, Gitleaks, actionlint, Hadolint, zizmor and gosec have built-in
+one copy does not alter the system installation. Syft, Grype, Trivy, Gitleaks, actionlint, Hadolint, zizmor, gosec, KICS, sbomqs, ShellCheck and OSV-Scanner have built-in
 release recipes. Go SDK and govulncheck have managed preparation recipes. `--all` means all entries in the
 selected `tools` map, not every tool mentioned in example documentation.
 
@@ -78,6 +78,7 @@ or rootfs; a registry reference is rejected by offline mode.
 | Trivy Java identification index | `cache/trivy/java-db/` | `--with-java` |
 | Trivy check cache, when downloaded | `cache/trivy/checks/` (upstream layout is version-dependent) | controlled misconfiguration warm-up |
 | Go vulnerability DB | `cache/govulncheck/<sha>/` and `current.json` | `prepare` / `db update` |
+| [OSV ecosystem archives](OPTIONAL-SCANNERS.md) | `cache/osv-scanner/osv-scalibr/<ecosystem>/` | `prepare` / `db update` with OSV-Scanner enabled, or `--all` |
 | Go module/build cache | `cache/go/mod/`, `cache/go/build/` | Explicit `prepare --go-module PATH --yes` / analysis |
 | Syft content cache | `cache/syft/` | generated during scans that request enrichment |
 
