@@ -1,6 +1,6 @@
 # Project history, comparisons, and pagination
 
-Updated for **sekscan 0.5.1-preview** (history introduced in 0.4). History is a read-only view of immutable
+History is a read-only view of immutable
 stored scan results. It does not rerun scanners, recompute policy, or prove that
 an application is secure.
 
@@ -110,13 +110,65 @@ With no report directory, the starting page is **Security portfolio / Dashboard*
 It shows all projects with history in the configured namespace, regardless of a
 configured default scan project. Use the Projects tab for the paginated directory
 and All runs for the paginated cross-project list. Select a project for its separate
-Dashboard and Runs tabs; open a run for findings, licenses, components, and coverage.
+Dashboard, Runs and Dependencies tabs. Open a run for findings, licenses, components, and coverage.
 Stored report pages share the same design and link back to the project. Supplying an
 explicit report directory retains the standalone report-server behavior.
 
 The server remains loopback-only, read-only, and protected by Host/Origin checks.
 It has no multi-user sign-in, role-based authorization, or cross-team access policy.
 A namespace restricts application queries but is not a database security boundary.
+
+## Dependency search and reporting
+
+See the search with synthetic data on [desktop](screens/dependencies.png) and
+[mobile](screens/dependencies-mobile.png).
+
+| Question | Where to start | What to look for |
+|---|---|---|
+| Which projects use this package? | Open **Dependencies** in the portfolio. Pick **Exact** and enter a package name and ecosystem. | Check **Matching projects**, then select a version to list projects reporting that version. A project can report multiple versions. |
+| Where is the package in my project? | Open the project's **Dependencies** tab. Filter by branch or target kind if needed. | Select the package to see all reported locations in that scan. The project’s **Runs** tab lets you compare inventory changes between scans. |
+| Does a finding affect other projects? | In a stored report, open a linked component or finding and choose **Find this dependency in latest scans**. | The search uses the package name and ecosystem across versions. Check each project's evidence before assigning work. |
+| Can we rely on an empty search? | Expand **Review incomplete or stale scans**. | Inspect scan health for projects with limited or old evidence, including those with no match. The list shows up to ten projects, with incomplete scans first. |
+
+The viewer first scopes stored scans by namespace, optional exact project key,
+branch and target kind. It picks one scan per project by newest start time, breaking
+ties by descending scan ID. With no branch or target filter, a recent image scan
+can supersede a source scan. Only then does the viewer search components. A package
+removed in a newer scan stays out of the results. An incomplete scan can contribute
+partial evidence and never causes a fallback to an older inventory.
+
+**Policy failed** describes the scan as a whole. A failed policy can still have
+complete inventory. **Stale** means the scan started more than seven days ago.
+Coverage counts include every project with a stored scan in scope, even those
+without package matches. They cannot account for projects never scanned. A
+detected version reflects the scanned input, which can differ from a deployment.
+Missing versions appear as **Unknown** and are excluded from distinct version counts.
+
+```sh
+sekscan history dependencies --q lodash --match exact --ecosystem npm
+sekscan history dependencies --project payments-api --branch main --kind dir --q lodash
+sekscan history dependencies --q 'pkg:npm/lodash@4.17.21' --match exact --json
+sekscan history dependencies --q lodash --version 4.17.21 --page-size 100 --page 1 --json
+```
+
+```text
+GET /?tab=dependencies&q=lodash&match=exact&ecosystem=npm
+GET /projects?project=payments-api&tab=dependencies&q=lodash
+GET /api/dependencies?q=lodash&match=exact&version=4.17.21&page_size=100&page=1
+```
+
+Name and package URL searches are case-insensitive and default to `contains`.
+Use `exact` for a whole name or package URL. Version matching uses the recorded
+string. Date and status filters are unavailable because they could hide newer scans.
+For servers started with `--project`, the same restriction applies to the UI,
+search counts, review links and API results.
+
+**Download page (JSON)**, the API and `--json` return a page of component records
+with project, scan ID, version, first location and location count. Use `has_next`
+and increment `page` to collect more rows. `matching_projects` counts distinct
+projects across all pages. When a package search finds multiple versions,
+`top_versions` lists up to eight package, ecosystem and version combinations
+ranked by project count. Results can change between requests as scans arrive.
 
 ## Portfolio dashboard (0.5)
 

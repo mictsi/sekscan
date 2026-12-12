@@ -29,7 +29,7 @@ func (o ShellOptions) ProjectURL() string {
 }
 func (o ShellOptions) ProjectRunsURL() string { return o.ProjectURL() + "&tab=runs" }
 func (o ShellOptions) ProjectAncestor() bool {
-	return o.Project != "" && o.Active != "projects" && o.Active != "portfolio" && o.Active != "all-runs"
+	return o.Project != "" && o.Active != "projects" && o.Active != "portfolio" && o.Active != "all-runs" && o.Active != "dependencies"
 }
 func (o ShellOptions) BrandURL() string {
 	if o.Portable {

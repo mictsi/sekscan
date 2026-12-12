@@ -44,7 +44,7 @@
     document.title=(report.project_key||'Scan report')+' — sekscan';
     document.querySelectorAll('[data-history-project]').forEach(a=>{a.textContent=report.project_key||'Project';a.href='/projects?'+new URLSearchParams({project:report.project_key||''});});
     document.querySelectorAll('[data-project-context]').forEach(e=>e.textContent=report.project_key||'Project');
-    document.querySelectorAll('[data-project-route]').forEach(a=>a.href='/projects?'+new URLSearchParams({project:report.project_key||'',tab:a.dataset.projectRoute==='runs'?'runs':'overview'}));
+    document.querySelectorAll('[data-project-route]').forEach(a=>a.href='/projects?'+new URLSearchParams({project:report.project_key||'',tab:a.dataset.projectRoute==='dashboard'?'overview':a.dataset.projectRoute}));
     const banner=$('coverage-banner');
     banner.className='banner'+(report.complete && report.status==='passed'?'':' warning');
     banner.textContent=report.complete ? 'Configured scans completed. '+report.summary.failures+' policy failures · '+report.summary.reviews+' items require review. Completed scans do not guarantee full security coverage.' : 'INCOMPLETE SCAN — one or more required engines did not complete. Missing results must not be treated as a clean scan.';
@@ -96,7 +96,7 @@
   function render() {
     $('page-title').textContent=labels[state.view];document.querySelectorAll('.nav[data-view]').forEach(n=>{const active=n.dataset.view===state.view;n.classList.toggle('active',active);n.setAttribute('aria-selected',String(active));n.tabIndex=active?0:-1;});$('report-panel').setAttribute('aria-labelledby','tab-'+state.view);
     const health=state.view==='health', isComponent=state.view==='components'||state.view==='licenses';
-    $('health-section').hidden=!health;$('data-section').hidden=health||state.view==='overview';$('overview-panels').hidden=state.view!=='overview';$('metrics').hidden=state.view!=='overview';$('coverage-banner').hidden=!['overview','health'].includes(state.view);
+    $('health-section').hidden=!health;$('data-section').hidden=health||state.view==='overview';$('overview-panels').hidden=state.view!=='overview';$('metrics').hidden=state.view!=='overview';$('coverage-banner').hidden=report.complete&&!['overview','health'].includes(state.view);
     ['category','severity','baseline','fix'].forEach(id=>{$(id).hidden=isComponent;$(id).closest('.sk-field').hidden=isComponent;});
     if(health)return;
     columns=isComponent ? [['name','Component'],['version','Version'],['ecosystem','Ecosystem'],['scope','Scope'],['license','License evidence'],['decision','Policy']] : [['severity','Severity'],['rule_id','Finding'],['package','Package / location'],['category','Category'],['fix','Reported fix'],['decision','Policy'],['baseline','Change']];
@@ -127,6 +127,12 @@
       const links=at(row.observations).filter(o=>o.url&&/^https?:\/\//i.test(o.url));if(links.length){const s=section('Advisory references','');links.forEach(o=>{const p=el('p'),a=el('a',o.url);a.href=o.url;a.target='_blank';a.rel='noopener noreferrer';p.append(a);s.append(p);});}
       if(componentIndex.has(row.component_id)){const c=componentIndex.get(row.component_id);section('Component license evidence',JSON.stringify(at(c.licenses),null,2),true);}
     }
+    const component=isComponent?row:componentIndex.get(row.component_id);
+    if(component?.name && component.ecosystem!=='license-file' && document.querySelector('[data-history-project]')){
+      const link=el('a','Find this dependency in latest scans');
+      link.href='/?'+new URLSearchParams({tab:'dependencies',q:component.name,match:'exact',ecosystem:component.ecosystem||''});
+      $('detail-body').append(link);
+    }
     section('Locations',at(row.locations).map(l=>l.path+(l.line?':'+l.line:'')).join('\n')||'No source location reported.',true);$('detail').showModal();$('detail-title').focus();
   }
   function download(name,type,content) {const address=URL.createObjectURL(new Blob([content],{type}));const a=el('a');a.href=address;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(address),1000);}
@@ -146,4 +152,14 @@
   $('report-file').addEventListener('change',async event=>{const file=event.target.files[0];if(!file)return;const previous=report;const savedState={...state};const savedFilters=Object.fromEntries(controls.map(id=>[id,$(id).value]));$('import-error').hidden=true;try{if(file.size>512*1024*1024)throw new Error('Report exceeds 512 MiB');report=JSON.parse(await file.text());initialize();}catch(error){report=previous;initialize();state=savedState;controls.forEach(id=>$(id).value=savedFilters[id]||'');render();$('import-error').textContent='Cannot open report: '+String(error.message).slice(0,240)+'. The previous report is still displayed.';$('import-error').hidden=false;}event.target.value='';});
   window.addEventListener('hashchange',()=>{const view=location.hash.slice(1);if(labels[view]&&view!==state.view)selectView(view);});
   initialize();
+  // Only open a deep link for the initial stored report, never a later file import.
+  if(state.view==='components' && document.querySelector('[data-history-project]')){
+    const selected=componentIndex.get(new URLSearchParams(location.search).get('component'));
+    if(selected){
+      $('search').value=selected.name||'';
+      render();
+      $('search').focus();
+      showDetail(selected,true);
+    }
+  }
 })();

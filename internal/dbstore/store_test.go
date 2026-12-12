@@ -234,6 +234,10 @@ func TestExternalDatabaseIntegration(t *testing.T) {
 			if e != nil || trend.Total != 1 || len(trend.Points) != 1 || trend.Points[0].ID != r.ID {
 				t.Fatalf("project trends: %+v %v", trend, e)
 			}
+			deps, e := s.Dependencies(context.Background(), DependencyFilter{Filter: filter})
+			if e != nil || deps.Projects != 1 || len(deps.Items) == 0 || deps.Items[0].ScanID != r.ID {
+				t.Fatalf("project dependencies: %+v %v", deps, e)
+			}
 		})
 	}
 }

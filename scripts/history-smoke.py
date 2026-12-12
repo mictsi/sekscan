@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test project/run pagination, comparisons and trends against real localhost HTTP.
+"""Test history, dependency search, comparisons and trends against localhost HTTP.
 
 Inputs are synthetic. Optional Playwright renders HTML/CSS/JS fetched from the live HTTP server.
 Navigation is replayed through HTTP when managed Chromium blocks localhost.
@@ -56,6 +56,9 @@ def main() -> None:
             r['started_at'] = (start + timedelta(days=i)).isoformat()
             r['finished_at'] = (start + timedelta(days=i, seconds=20+i)).isoformat()
             r['config_hash'] = 'synthetic-comparison-policy'
+            if project in ('example-service-00', 'example-service-01'):
+                lodash = next(c for c in r['components'] if c['name'] == 'lodash')
+                lodash.update(version='4.17.21', purl='pkg:npm/lodash@4.17.21')
             r['resolved'] = []
             findings = []
             for j in range(count):
@@ -147,6 +150,15 @@ def main() -> None:
             page = json.loads(fetch('/api/projects?page_size=10&page=2'))
             assert len(page['items']) == 2 and not page['has_next']
             checks.append('Live HTTP project pagination has an exact last page')
+            deps = json.loads(fetch('/api/dependencies?q=lodash&match=exact&ecosystem=npm&page_size=5'))
+            assert deps['total'] == deps['projects_scanned'] == deps['matching_projects'] == 12
+            assert deps['incomplete_projects'] == 1 and deps['distinct_versions'] == 2
+            assert [v['projects'] for v in deps['top_versions']] == [10, 2]
+            assert len(deps['items']) == 5 and deps['has_next']
+            assert json.loads(fetch('/api/dependencies?q=lodash&version=4.17.21'))['total'] == 2
+            project = json.loads(fetch('/api/dependencies?q=lodash&project=payments-api'))
+            assert project['total'] == 1 and project['items'][0]['scan_id'] == head_id
+            checks.append('Latest dependency versions and coverage use all projects before pagination')
             assert json.loads(fetch('/api/scans?project=absent'))['items'] == []
             assert json.loads(fetch('/scans/'+head_id+'/results.json'))['project_key'] == 'payments-api'
             checks.append('Live run API and report endpoints preserve project identity')
@@ -265,6 +277,18 @@ def main() -> None:
                         assert page.locator('#runs-table').count()==1 and page.locator('.chart-area').count()==0
                         assert 'payments-api' in page.locator('#runs-table').inner_text()
                         checks.append('Workspace tabs support keyboard navigation and theme selection'+(' (opaque-origin storage persistence not tested)' if args.embedded_browser else ' and persistent theme'))
+                        display('/?tab=dependencies&q=lodash&match=exact')
+                        assert page.locator('#dependencies-table tbody tr').count() == 12
+                        assert page.locator('.version-breakdown a').count() == 2
+                        shot('dependencies')
+                        navigate_click(page.locator('.version-breakdown a').last)
+                        assert page.locator('#dependencies-table tbody tr').count() == 2
+                        navigate_click(page.locator('#dependencies-table tbody tr td:nth-child(3) a').first)
+                        assert page.locator('#filter-version').input_value() == '4.17.21'
+                        assert page.locator('#dependencies-table tbody tr').count() == 1
+                        navigate_click(page.get_by_role('link', name='Search all projects'))
+                        assert page.locator('#dependencies-table tbody tr').count() == 2
+                        checks.append('Version filters survive switching between organization and project views')
                         display('/?tab=projects&page_size=10')
                         assert page.locator('#projects-table tbody tr').count() == 10
                         shot('projects')

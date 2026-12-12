@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"sekscan/internal/config"
 	"sekscan/internal/dbstore"
@@ -38,13 +39,22 @@ var historyTemplate = template.Must(template.New("history.html").Funcs(template.
 	"scanURL": func(id, project string) string {
 		return "/scans/" + url.PathEscape(id) + "?" + url.Values{"project": {project}}.Encode()
 	},
+	"dependencyURL": func(d dbstore.Dependency) string {
+		return "/scans/" + url.PathEscape(d.ScanID) + "?" + url.Values{"project": {d.Project}, "component": {d.ComponentID}}.Encode() + "#components"
+	},
+	"scanTime": func(stamp string) string {
+		if t, err := time.Parse(time.RFC3339Nano, stamp); err == nil {
+			return t.UTC().Format("2006-01-02 15:04")
+		}
+		return stamp
+	},
 	"stateLabel": func(s string) string {
 		if s == "resolved" {
 			return "No longer reported"
 		}
 		return s
 	},
-}).ParseFS(historyAssets, "historyweb/history.html"))
+}).ParseFS(historyAssets, "historyweb/history.html", "historyweb/dependencies.html"))
 
 type pageNav struct {
 	Total, Number, Count, Size, Start, End int
@@ -66,6 +76,8 @@ type historyPage struct {
 	Tab, URLPath, RawQuery, PortfolioError                                         string
 	Days                                                                           int
 	Portfolio                                                                      dbstore.PortfolioResult
+	Dependencies                                                                   dbstore.DependencyResult
+	Match, Version, Ecosystem                                                      string
 }
 
 // historyShell and the report renderer use the same escaped presentation template.
@@ -78,6 +90,8 @@ func historyShell(p historyPage) (template.HTML, error) {
 		label := "Dashboard"
 		if p.Tab == "runs" {
 			label = "Runs"
+		} else if p.Tab == "dependencies" {
+			label = "Dependencies"
 		}
 		o.Breadcrumbs = append(o.Breadcrumbs, ui.Crumb{Label: p.Project, URL: o.ProjectURL(), Project: true}, ui.Crumb{Label: label})
 	case "compare":
@@ -92,6 +106,10 @@ func historyShell(p historyPage) (template.HTML, error) {
 		if p.Tab == "runs" {
 			o.Active = "all-runs"
 			o.Breadcrumbs = append(o.Breadcrumbs, ui.Crumb{Label: "All runs"})
+		}
+		if p.Tab == "dependencies" {
+			o.Active = "dependencies"
+			o.Breadcrumbs = append(o.Breadcrumbs, ui.Crumb{Label: "Dependencies"})
 		}
 		if o.Active == "portfolio" {
 			o.Breadcrumbs[0].URL = ""
@@ -114,6 +132,16 @@ func (p historyPage) TabLink(tab string) string {
 	}
 	if p.Head != "" {
 		q.Set("head", p.Head)
+	}
+	if tab != p.Tab && (tab == "dependencies" || p.Tab == "dependencies") {
+		// Only these filters have the same meaning on both sides.
+		for key := range q {
+			switch key {
+			case "tab", "project", "branch", "kind", "page_size":
+			default:
+				q.Del(key)
+			}
+		}
 	}
 	if p.Mode == "compare" {
 		q.Del("state")
@@ -377,12 +405,16 @@ func historyHandlerForProject(db *dbstore.Store, c config.Config, lockedProject 
 		}
 		page := historyPage{URLPath: r.URL.Path, RawQuery: q.Encode(), LockedProject: lockedProject, Namespace: c.Project.Namespace, Driver: c.Storage.Driver, Project: f.Project, Query: f.Query, Branch: f.Branch, Status: f.Status, Kind: f.TargetKind, From: f.From, To: f.To, Size: f.Limit}
 		switch r.URL.Path {
-		case "/", "/api/projects", "/api/portfolio":
+		case "/", "/api/projects", "/api/portfolio", "/api/dependencies":
 			page.Mode = "projects"
 			page.Title = "Security portfolio"
-			page.Tab, e = validTab(q, "overview", "overview", "projects", "runs")
+			page.Tab, e = validTab(q, "overview", "overview", "projects", "runs", "dependencies")
 			if e != nil {
 				historyError(w, r, c, e.Error(), 400)
+				return
+			}
+			if r.URL.Path == "/api/dependencies" || (r.URL.Path == "/" && page.Tab == "dependencies") {
+				writeDependencies(w, r, db, c, page, f)
 				return
 			}
 			page.Days, e = queryInt(q, "days", 30, 1, 90)
@@ -434,12 +466,16 @@ func historyHandlerForProject(db *dbstore.Store, c config.Config, lockedProject 
 				return
 			}
 			page.Mode = "runs"
-			page.Tab, e = validTab(q, "overview", "overview", "runs")
+			page.Tab, e = validTab(q, "overview", "overview", "runs", "dependencies")
 			if e != nil {
 				historyError(w, r, c, e.Error(), 400)
 				return
 			}
 			page.Title = f.Project
+			if r.URL.Path == "/projects" && page.Tab == "dependencies" {
+				writeDependencies(w, r, db, c, page, f)
+				return
+			}
 			page.Runs, e = db.ScanPage(r.Context(), f)
 			if e != nil {
 				historyError(w, r, c, e.Error(), 400)

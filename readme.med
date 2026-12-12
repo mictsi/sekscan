@@ -27,6 +27,7 @@ must be resolved and reviewed on a connected machine before publishing a release
 | Application license policy | Application dependencies are evaluated against configured license rules; OS licenses are excluded from the application gate |
 | Reports | Self-contained HTML, normalized JSON, SARIF, JUnit, Markdown, and policy decisions |
 | Project history | Project-first navigation, pagination, filtering, trends, and comparisons between two runs |
+| Dependency search | Find projects, detected versions and file locations in the latest stored inventories |
 | Portable operation | Managed scanner executables, runtimes, caches, and databases remain in the selected workspace |
 | CI enforcement | Distinct exit codes for a completed pass, completed policy failure, and incomplete assessment |
 
@@ -301,14 +302,20 @@ See [portability](docs/PORTABLE.md) for complete runtime and database constraint
 ./sekscan serve --home ./workspace
 ./sekscan serve --home ./workspace --project payments-api
 ./sekscan history projects --home ./workspace --page 1 --page-size 25 --json
+./sekscan history dependencies --home ./workspace --q lodash --match exact --ecosystem npm --json
 ./sekscan history list --home ./workspace --project payments-api --page 2 --page-size 25 --json
 ./sekscan history compare BASE_RUN_ID HEAD_RUN_ID --home ./workspace --project payments-api --out ./comparison.json
 ```
 
-The default view includes all projects in the configured database namespace. Tabs
-separate dashboards from pageable lists: portfolio, projects, runs, comparisons,
-findings, licenses, inventory, and scan health. A project-restricted viewer does not
-permit another project's artifacts to be retrieved through its API.
+Open **Dependencies** to search the latest stored scan of each project in the
+configured namespace. Search by package name or package URL, then select a version
+to see which projects reported it. Select a project to narrow the results or a
+package to inspect the file locations in that scan. The project dashboard also
+has a **Dependencies** tab. A viewer started with `--project` stays in that project.
+
+Versions come from scan evidence and may differ from a deployed application.
+Review incomplete and stale scans before interpreting an empty search. See
+[dependency search and reporting](docs/HISTORY.md#dependency-search-and-reporting).
 
 Portfolio totals use the latest matching run per project, not a sum of all history.
 Incomplete runs are visible and are not treated as clean zero-finding assessments.

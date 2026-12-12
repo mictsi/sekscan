@@ -46,7 +46,8 @@ Usage:
   sekscan init [--home directory]
   sekscan prepare [--all] --yes [--update-tools] [--with-java]
   sekscan storage migrate|status|schema|import|backup [options]
-  sekscan history portfolio|projects|list|trends|compare|export [options]
+  sekscan history portfolio|projects|dependencies|list|trends|compare|export [options]
+  sekscan history dependencies --q NAME [--match exact] [--version VERSION] [--ecosystem NAME] [--json]
   sekscan serve [--project NAME] [options]  default: portfolio/history
   sekscan version
 

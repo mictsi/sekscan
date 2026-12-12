@@ -1,0 +1,112 @@
+{{define "dependencies"}}
+<form class="filters dependency-filters" method="get" role="search" aria-label="Search dependencies">
+  <input type="hidden" name="tab" value="dependencies">
+  <div class="sk-field-row dependency-query">
+    <div class="sk-field">
+      <label class="sk-field__label" for="filter-q">Dependency name or package URL</label>
+      <input class="sk-input sk-field__control" id="filter-q" type="search" name="q" value="{{.Query}}" maxlength="256" placeholder="lodash, log4j-core, pkg:npm/…" spellcheck="false">
+    </div>
+    <div class="sk-field">
+      <label class="sk-field__label" for="filter-match">Match</label>
+      <select class="sk-input sk-field__control" id="filter-match" name="match">
+        <option value="contains">Contains</option>
+        <option value="exact" {{if eq .Match "exact"}}selected{{end}}>Exact</option>
+      </select>
+    </div>
+    <div class="sk-field">
+      <label class="sk-field__label" for="filter-version">Exact version</label>
+      <input class="sk-input sk-field__control" id="filter-version" name="version" value="{{.Version}}" maxlength="256" placeholder="All versions" spellcheck="false">
+    </div>
+    <div class="sk-field-row__actions">
+      <div class="sk-field-row__action-group">
+        <button type="submit">Search</button>
+        <a class="reset" href="{{.ResetDependencies}}">Reset</a>
+        <a class="dependency-jump" href="#dependency-results">Jump to results</a>
+      </div>
+    </div>
+  </div>
+  <details {{if or .Kind .Branch .Ecosystem (and .Project (eq .Mode "projects"))}}open{{end}}>
+    <summary>Project, ecosystem and scan filters</summary>
+    <div class="sk-field-row">
+      {{template "project-filter" .}}
+      <div class="sk-field">
+        <label class="sk-field__label" for="filter-ecosystem">Ecosystem</label>
+        <input class="sk-input sk-field__control" id="filter-ecosystem" name="ecosystem" value="{{.Ecosystem}}" placeholder="e.g. npm" maxlength="64">
+      </div>
+      <div class="sk-field">
+        <label class="sk-field__label" for="filter-branch">Branch</label>
+        <input class="sk-input sk-field__control" id="filter-branch" name="branch" value="{{.Branch}}" placeholder="All branches" maxlength="256">
+      </div>
+      {{template "kind-filter" .}}
+      {{template "sizes" .}}
+    </div>
+  </details>
+</form>
+{{if and .Project (not .LockedProject)}}<p class="dependency-scope">Showing <strong>{{.Project}}</strong> · <a href="{{.AllDependencies}}">Search all projects</a></p>{{end}}
+{{with .Dependencies}}
+<section class="metrics" aria-label="Dependency results and scan coverage">
+  <article class="metric"><span>Matching projects</span><strong>{{.MatchingProjects}}</strong><small>Of {{.Projects}} scanned in scope</small></article>
+  <article class="metric"><span>Distinct versions</span><strong>{{.Versions}}</strong><small>{{.Total}} matching entries{{if .UnknownVersions}} · {{.UnknownVersions}} without version{{end}}</small></article>
+  <article class="metric"><span>Incomplete scans</span><strong>{{.Incomplete}}</strong><small>Across all projects in scope</small></article>
+  <article class="metric"><span>Stale scans</span><strong>{{.Stale}}</strong><small>Older than 7 days</small></article>
+</section>
+{{if .ReviewScans}}
+<div class="notice warning dependency-coverage">
+  {{if .Incomplete}}Incomplete scans can omit dependencies. Partial matches are shown. Older inventories are never substituted.{{end}}
+  <details>
+    <summary>Review incomplete or stale scans</summary>
+    <p>Up to 10 projects in scope, including those without a match. Incomplete scans appear first. Select a project to check scan health.</p>
+    <ul>{{range .ReviewScans}}<li>
+      <a href="{{scanURL .ScanID .Project}}#health">{{.Project}}</a> · {{scanTime .StartedAt}} UTC
+      {{if eq .Status "incomplete"}} · Incomplete{{end}}{{if .Stale}} · Stale{{end}}
+    </li>{{end}}</ul>
+  </details>
+</div>
+{{end}}
+{{if .TopVersions}}
+<section class="version-breakdown" aria-labelledby="dependency-versions">
+  <h2 id="dependency-versions">Most common versions</h2>
+  <p>Up to eight package versions by project count. Select one to filter the results.</p>
+  <ul>{{range .TopVersions}}<li><a href="{{$.VersionLink .}}"><span>{{.Name}} <span class="muted">{{.Ecosystem}}</span></span><code>{{.Version}}</code><strong>{{.Projects}} {{if eq .Projects 1}}project{{else}}projects{{end}}</strong></a></li>{{end}}</ul>
+</section>
+{{end}}
+{{end}}
+<section class="panel dependency-results" id="dependency-results" tabindex="-1">
+  <div class="panel-heading">
+    <div><h2>Latest inventory</h2><small>Versions reflect scan evidence. Deployment may differ.</small></div>
+    <a class="dependency-download" href="{{.DependencyAPI}}" download="dependencies-page-{{.Pager.Number}}.json">Download page (JSON)</a>
+  </div>
+  <div class="scroll" tabindex="0" role="region" aria-label="Dependency results">
+    <table id="dependencies-table" aria-label="Detected dependencies by project">
+      <thead><tr>
+        <th scope="col">Dependency</th><th scope="col">Detected version</th><th scope="col">Project</th>
+        <th scope="col">Location</th><th scope="col">Latest scan (UTC)</th>
+      </tr></thead>
+      <tbody>
+      {{range .Dependencies.Items}}
+        <tr>
+          <td><a class="strong" href="{{dependencyURL .}}">{{if .Name}}{{.Name}}{{else if .PURL}}{{.PURL}}{{else}}Unnamed component{{end}}</a>
+            <small>{{if .Ecosystem}}{{.Ecosystem}}{{else}}Unknown ecosystem{{end}}{{if .Scope}} · {{.Scope}}{{end}}</small>
+            {{if .PURL}}<details><summary>Package URL</summary><code>{{.PURL}}</code></details>{{end}}
+          </td>
+          <td>{{if .Version}}<code class="dependency-version">{{.Version}}</code>{{else}}<span class="muted">Unknown</span>{{end}}</td>
+          <td>{{if eq $.Mode "runs"}}<strong>{{.Project}}</strong>{{else}}<a class="strong" href="{{$.ProjectDependencies .Project}}">{{.Project}}</a>{{end}}
+            <small>{{.TargetKind}}{{if .Branch}} · {{.Branch}}{{end}}{{if .Revision}} · <code title="{{.Revision}}">{{short .Revision}}</code>{{end}}</small></td>
+          <td>{{with .Location}}<code>{{.Path}}{{if .Line}}:{{.Line}}{{end}}</code>{{else}}<span class="muted">Not reported</span>{{end}}
+            {{if gt .Locations 1}}<small><a href="{{dependencyURL .}}">View all {{.Locations}} locations</a></small>{{end}}</td>
+          <td><a href="{{scanURL .ScanID .Project}}#components"><time datetime="{{.StartedAt}}">{{scanTime .StartedAt}}</time></a>
+            <small><span class="badge {{.Status}}">{{if eq .Status "incomplete"}}Incomplete{{else}}Policy {{.Status}}{{end}}</span>{{if .Stale}} <span class="badge review">Stale</span>{{end}}</small></td>
+        </tr>
+      {{else}}
+        <tr><td class="empty" colspan="5">
+          {{if not .Dependencies.Projects}}No scans in this scope. Check the project, branch and target filters, or run a scan.
+          {{else if .Dependencies.Total}}This page is empty. <a href="{{.Pager.First}}">Go to the first page</a>.
+          {{else}}No dependencies matched in the latest scans. <a href="{{.ResetDependencies}}">Clear search filters</a>.{{end}}
+        </td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "paging" .}}
+</section>
+{{end}}

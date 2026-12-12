@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- Search dependencies across the latest stored scans or within one project. Filter by version and ecosystem, inspect file locations and review incomplete or stale coverage.
+- Add paged dependency reports through `history dependencies`, `/api/dependencies` and JSON downloads. Link stored report evidence back to the search.
+
 ## 0.6.10 — 2026-12-12
 
 - Update setup-go to 7.1.0, upload-artifact to 7.0.2, and download-artifact to 8.0.2.

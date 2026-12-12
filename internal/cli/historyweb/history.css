@@ -45,3 +45,66 @@
   .select-run .selected { outline: 2px solid Highlight; outline-offset: -2px; }
   .select-run .selected::before { background: Highlight; forced-color-adjust: none; }
 }
+
+/* Dependency search keeps common controls visible and scan scope expandable. */
+.dependency-filters { container-type: inline-size; }
+.dependency-jump { display: none; font-size: .875rem; }
+.dependency-filters details { margin-block-start: .625rem; }
+.dependency-filters details .sk-field-row { margin-block-start: .875rem; }
+.dependency-coverage ul { margin-block: .5rem 0; padding-inline-start: 1.25rem; }
+.dependency-coverage li { margin-block: .25rem; }
+.dependency-coverage summary { color: inherit; text-decoration: underline; }
+.dependency-coverage details { margin-block-start: .25rem; }
+.dependency-results { container-type: inline-size; }
+@supports (grid-template-rows: subgrid) {
+  @container (max-width: 45.999rem) {
+    .dependency-query { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dependency-query > :first-child, .dependency-query .sk-field-row__actions { grid-column: 1 / -1; }
+    .dependency-jump { display: inline; }
+  }
+  @container (min-width: 46rem) {
+    .dependency-query { grid-template-columns: minmax(15rem, 2fr) minmax(8rem, .7fr) minmax(10rem, 1fr) auto; }
+    .dependency-filters details .sk-field-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @container (min-width: 64rem) {
+    .dependency-filters details .sk-field-row { grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr)) .8fr; }
+  }
+}
+.dependency-scope, .dependency-download, .version-breakdown p { font-size: .875rem; }
+.dependency-scope { overflow-wrap: anywhere; }
+.version-breakdown { margin-block-end: 1.5rem; }
+.version-breakdown p { margin: .25rem 0 .75rem; }
+.version-breakdown ul { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; margin: 0; list-style: none; }
+.version-breakdown li { min-inline-size: 0; }
+.version-breakdown a { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .75rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--sk-radius-sm); font-size: .875rem; text-decoration: none; overflow-wrap: anywhere; }
+.version-breakdown a:hover { background: var(--sk-color-surface-hover); border-color: var(--accent); }
+.version-breakdown strong { color: var(--text); font-size: .75rem; }
+#dependencies-table { min-inline-size: 46rem; table-layout: fixed; }
+#dependencies-table th { white-space: normal; }
+#dependencies-table th:nth-child(2) { width: 16%; }
+#dependencies-table th:nth-child(4) { width: 24%; }
+#dependencies-table summary { font-size: .75rem; min-block-size: 1.25rem; }
+#dependencies-table code { font-size: .8125rem; }
+#dependencies-table .dependency-version { font-weight: 600; font-size: .875rem; }
+#dependencies-table .badge { font-size: .75rem; }
+#dependencies-table .empty { white-space: normal; }
+#dependencies-table:has(.empty) { min-inline-size: 0; }
+@container (max-width: 45.999rem) {
+  #dependencies-table { display: block; min-inline-size: 0; }
+  #dependencies-table thead { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
+  #dependencies-table tbody { display: block; }
+  #dependencies-table tr {
+    display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: .5rem .75rem; padding: var(--sk-table-row-padding) 1rem; border-block-end: 1px solid var(--border);
+  }
+  #dependencies-table td { min-inline-size: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  #dependencies-table td:nth-child(n+3), #dependencies-table .empty { grid-column: 1 / -1; }
+  #dependencies-table td:not(.empty)::before {
+    display: block; color: var(--muted); font-size: .75rem; font-weight: 400;
+  }
+  #dependencies-table td:nth-child(1):not(.empty)::before { content: "Dependency"; }
+  #dependencies-table td:nth-child(2)::before { content: "Detected version"; }
+  #dependencies-table td:nth-child(3)::before { content: "Project"; }
+  #dependencies-table td:nth-child(4)::before { content: "Location"; }
+  #dependencies-table td:nth-child(5)::before { content: "Latest scan (UTC)"; }
+}

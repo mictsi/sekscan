@@ -92,7 +92,7 @@
     const mark=()=>document.querySelectorAll('[data-pick]').forEach(b=>{const selected=b.dataset.run===(b.dataset.pick==='base'?base.value:head.value);b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected));});
     const save=()=>{
       try{sessionStorage.setItem(key,JSON.stringify({base:base.value,head:head.value}));}catch(_){/* Selection is also carried in page links when storage is unavailable. */}
-      document.querySelectorAll('.paging a,.tabs a').forEach(a=>{const u=new URL(a.getAttribute('href'),'http://history.invalid');u.searchParams.set('base',base.value);u.searchParams.set('head',head.value);a.setAttribute('href',u.pathname+u.search);});
+      document.querySelectorAll('.paging a,.tabs a:not(#tab-dependencies)').forEach(a=>{const u=new URL(a.getAttribute('href'),'http://history.invalid');u.searchParams.set('base',base.value);u.searchParams.set('head',head.value);a.setAttribute('href',u.pathname+u.search);});
       document.querySelectorAll('form:not(#compare-selection)').forEach(f=>{for(const [name,value] of [['base',base.value],['head',head.value]]){let input=f.querySelector('input[name='+name+']');if(!input){input=document.createElement('input');input.type='hidden';input.name=name;f.append(input);}input.value=value;}});
       mark();
     };

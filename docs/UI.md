@@ -1,6 +1,6 @@
 # UI design and navigation
 
-sekscan **0.5.1-preview** adapts **SekuraDesignMCP 3.0.2** at commit
+sekscan adapts **SekuraDesignMCP 3.0.2** at commit
 `687bcdcf67d56a3bdfe3bbc4ff1ae863239e8c8a`. Portfolio, project history, comparisons,
 stored and portable reports, and history browser-error pages share one renderer
 and presentation layer. No Node runtime, CDN, external font, or design server is
@@ -30,8 +30,8 @@ initialize upstream controllers on these elements.
 
 | Location | Tabs and navigation |
 |---|---|
-| `sekscan serve` | Portfolio Dashboard / Projects / All runs, across the configured namespace. |
-| Project | Dashboard / Runs. The project appears beneath Projects with its own expandable branch. |
+| `sekscan serve` | Portfolio Dashboard / Projects / All runs / Dependencies, across the configured namespace. |
+| Project | Dashboard / Runs / Dependencies. The project appears beneath Projects with its own expandable branch. |
 | Two-run comparison | Summary / Findings / Components and licenses. The comparison is listed separately under Open view. |
 | Individual report | Dashboard / Findings / Application licenses / Inventory and SBOM / Changes / Scan health. |
 | Browser error | Same shell, HTTP status, clear recovery links; API errors keep their existing response contract. |
@@ -49,6 +49,12 @@ drawer with a scrim, background inertness, Tab/Shift+Tab confinement, Escape clo
 and focus return. Resizing releases modal state. Expansion starts on the active
 project branch; collapse never changes its selected route. Project-list filters,
 run selection and pagination remain application-owned.
+
+The [dependency search](HISTORY.md#dependency-search-and-reporting) keeps the
+package, version and scan filters when moving from a result into a project and
+back to all projects. Narrow screens stack each result and offer a direct jump
+to the list. Stored reports link to the matching package in current inventories.
+Portable reports work without a history server.
 
 ## Geometry, themes and controls
 

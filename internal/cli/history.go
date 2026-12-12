@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strconv"
+	"unicode"
 
 	"sekscan/internal/dbstore"
 	"sekscan/internal/history"
@@ -13,9 +15,20 @@ import (
 	"sekscan/internal/store"
 )
 
+// A manifest can supply package names, versions and file paths. Keep control
+// characters from writing extra lines or terminal escape sequences.
+func dependencyField(value string) string {
+	for _, r := range value {
+		if !unicode.IsPrint(r) {
+			return strconv.Quote(value)
+		}
+	}
+	return value
+}
+
 func historyCommand(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("history requires portfolio, projects, list, trends, compare, or export")
+		return fmt.Errorf("history requires portfolio, projects, dependencies, list, trends, compare, or export")
 	}
 	action := args[0]
 	f := set("history "+action, errOut)
@@ -26,7 +39,13 @@ func historyCommand(ctx context.Context, args []string, out, errOut io.Writer) e
 	kind := f.String("kind", "", "target kind filter: dir, image, sbom, etc.")
 	from := f.String("from", "", "first UTC date, YYYY-MM-DD (inclusive)")
 	through := f.String("to", "", "last UTC date, YYYY-MM-DD (inclusive)")
-	query := f.String("q", "", "search projects, runs, or comparison evidence")
+	query := f.String("q", "", "search dependencies by name or PURL, projects, runs, or comparison evidence")
+	var match, version, ecosystem string
+	if action == "dependencies" {
+		f.StringVar(&match, "match", "contains", "dependency name or PURL match: contains or exact")
+		f.StringVar(&version, "version", "", "exact detected dependency version")
+		f.StringVar(&ecosystem, "ecosystem", "", "dependency ecosystem")
+	}
 	page := f.Int("page", 1, "page number, starting at 1")
 	size := f.Int("page-size", 25, "records per page, 1..200")
 	limit := f.Int("limit", 0, "legacy alias for --page-size")
@@ -42,10 +61,11 @@ func historyCommand(ctx context.Context, args []string, out, errOut io.Writer) e
 	if e := parse(f, args[1:]); e != nil {
 		return e
 	}
-	return historyExecute(ctx, action, f.Args(), common, historyOptions{Project: *project, Status: *status, Branch: *branch, Kind: *kind, From: *from, To: *through, Query: *query, Page: *page, Size: *size, Limit: *limit, Offset: *offset, TrendLimit: *trendLimit, Days: *days, State: *state, Severity: *severity, Category: *category, View: *view, JSON: *jsonOut, Out: *dest}, out, errOut)
+	return historyExecute(ctx, action, f.Args(), common, historyOptions{Project: *project, Status: *status, Branch: *branch, Kind: *kind, From: *from, To: *through, Query: *query, Match: match, Version: version, Ecosystem: ecosystem, Page: *page, Size: *size, Limit: *limit, Offset: *offset, TrendLimit: *trendLimit, Days: *days, State: *state, Severity: *severity, Category: *category, View: *view, JSON: *jsonOut, Out: *dest}, out, errOut)
 }
 
 type historyOptions struct {
+	Match, Version, Ecosystem                                                            string
 	Project, Status, Branch, Kind, From, To, Query, State, Severity, Category, View, Out string
 	Page, Size, Limit, Offset, TrendLimit, Days                                          int
 	JSON                                                                                 bool
@@ -68,7 +88,7 @@ func historyExecute(ctx context.Context, action string, args []string, common *c
 		o.Offset = (o.Page - 1) * o.Size
 	}
 	switch action {
-	case "portfolio", "projects", "list", "trends":
+	case "portfolio", "projects", "dependencies", "list", "trends":
 		if len(args) != 0 {
 			return fmt.Errorf("unexpected history arguments")
 		}
@@ -114,6 +134,31 @@ func historyExecute(ctx context.Context, action string, args []string, common *c
 		}
 		fmt.Fprintf(out, "Portfolio %s to %s UTC: %d projects, %d complete, %d incomplete, %d stale.\nFindings in complete latest assessments: %d; failed projects: %d; passed projects: %d\n%s\n", p.From, p.To, p.Current.Projects, p.Current.Complete, p.Current.Incomplete, p.Current.Stale, p.Current.Findings, p.Current.Failed, p.Current.Passed, p.Note)
 		return nil
+	case "dependencies":
+		p, e := db.Dependencies(ctx, dbstore.DependencyFilter{Filter: filter, Match: o.Match, Version: o.Version, Ecosystem: o.Ecosystem})
+		if e != nil {
+			return e
+		}
+		if o.JSON {
+			return json.NewEncoder(out).Encode(p)
+		}
+		fmt.Fprintf(out, "Latest scan per project · %d of %d projects matched · %d distinct versions · %d incomplete scans · %d older than 7 days\n", p.MatchingProjects, p.Projects, p.Versions, p.Incomplete, p.Stale)
+		for _, v := range p.Items {
+			version := v.Version
+			if version == "" {
+				version = "unknown"
+			}
+			fmt.Fprintf(out, "%s  %s  %s  %s  %s  %s  %s  %s", dependencyField(v.Project), dependencyField(v.Name),
+				dependencyField(version), dependencyField(v.Ecosystem), dependencyField(v.Branch), v.Status, v.StartedAt, dependencyField(v.ScanID))
+			if v.Location != nil {
+				fmt.Fprintf(out, "  %s", dependencyField(v.Location.Path))
+				if v.Location.Line > 0 {
+					fmt.Fprintf(out, ":%d", v.Location.Line)
+				}
+			}
+			fmt.Fprintln(out)
+		}
+		footer(p.Total, len(p.Items))
 	case "projects":
 		p, e := db.ProjectPage(ctx, filter)
 		if e != nil {
