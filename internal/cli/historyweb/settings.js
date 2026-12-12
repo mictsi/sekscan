@@ -2,7 +2,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const views = [...document.querySelectorAll('[data-view]')];
-  let key = '', revision = '', data, defaults, editing, timer, dirty = false, saving = false;
+  let revision = '', data, defaults, editing, timer, dirty = false, saving = false;
+  let scopeChosen = false;
   const labels = {
     sbomqs: 'SBOM quality', shellcheck: 'ShellCheck', osv_scanner: 'OSV-Scanner',
     kics: 'KICS', hadolint: 'Hadolint', zizmor: 'Zizmor', govulncheck: 'Govulncheck',
@@ -24,7 +25,7 @@
   }
   async function api(action, fields = {}) {
     const res = await fetch('/api/settings', {
-      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Sekscan-Key': key},
+      method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({action, revision, ...fields})
     });
     if (!res.ok) throw new Error(await res.text());
@@ -47,17 +48,46 @@
     $('env-help').textContent = 'Set ' + prefix + 'HOST, ' + prefix + 'USERNAME and either ' +
       prefix + 'TOKEN or ' + prefix + 'PASSWORD in .env. The host must match exactly. Restart after editing .env.';
   }
+  function hubProfile(profile) {
+    const match = /^https:\/\/hub\.docker\.com\/u\/([a-z0-9._-]+)\/?$/.exec(profile.host);
+    if (!match) return {...profile, discover:profile.discover ?? !profile.images?.length};
+    return {...profile, host:'docker.io', prefix:match[1], discover:profile.discover ?? !profile.images?.length};
+  }
+  function isHub(host) {
+    return ['docker.io','hub.docker.com','index.docker.io','registry-1.docker.io'].includes(host);
+  }
   function catalog() {
-    $('prefix-row').hidden = $('prefix').disabled = !$('discover').checked;
+    const hub = isHub($('host').value.trim());
+    $('images').required = !$('discover').checked;
+    const publicHub = hub && $('auth').value === 'anonymous';
+    $('prefix-row').hidden = $('prefix').disabled = !hub && !$('discover').checked;
+    $('prefix').required = hub && $('discover').checked;
+    $('prefix-label').textContent = hub ? 'Docker Hub namespace' : 'Repository prefix';
+    $('prefix').placeholder = hub ? 'kthse' : 'team';
+    $('catalog-help').textContent = hub ? 'Lists public repositories in one user or organization. Enter private images explicitly.' : 'Requires catalog access. A blank prefix includes the whole visible catalog.';
+    $('strategy').querySelector('[value="newest"]').disabled = !publicHub;
+    if (!publicHub && $('strategy').value === 'newest') $('strategy').value = '';
+    $('strategy-help').textContent = publicHub && $('prefix').value.trim() ? 'Automatic follows the most recent push in this namespace, including nonstandard tags.' : 'Automatic follows the highest stable X.Y.Z or vX.Y.Z tag, then latest.';
+  }
+  function applyHost() {
+    const profile = hubProfile({host:$('host').value.trim(), images:$('images').value.trim()});
+    if (profile.prefix) {
+      $('host').value = profile.host;
+      $('prefix').value = profile.prefix;
+      if (!scopeChosen) $('discover').checked = profile.discover;
+      if (!$('name').value) $('name').value = profile.prefix;
+    }
+    catalog();
   }
   function edit(index) {
     notice('');
     editing = index;
-    const profile = data.registries?.[index] || {};
+    scopeChosen = index !== undefined;
+    const profile = hubProfile(data.registries?.[index] || {});
     $('profile-title').textContent = index === undefined ? 'Add registry' : 'Edit ' + profile.name;
     for (const field of ['name','host','platform','credentials','prefix']) $(field).value = profile[field] || '';
     $('auth').value = profile.auth || 'anonymous';
-    $('strategy').value = profile.strategy || 'stable';
+    $('strategy').value = profile.strategy || '';
     $('images').value = (profile.images || []).join('\n');
     $('discover').checked = !!profile.discover;
     configureLogin();
@@ -79,15 +109,19 @@
     $('list').replaceChildren();
     $('run').hidden = !items.length;
     if (!items.length) $('list').append(element('p','Add a registry to follow specific images or discover repositories in its catalog.'));
-    items.forEach((p, index) => {
+    items.forEach((original, index) => {
+      const p = hubProfile(original);
       $('target').add(new Option(p.name, p.name));
       const row = element('div','','entry');
       const about = element('div','');
       about.append(element('strong',p.name), element('small',p.host + ' · ' + (p.auth || 'anonymous') + (p.platform ? ' · ' + p.platform : '')));
       const refs = element('div','');
       const selections = [...(p.images || [])];
-      if (p.discover) selections.unshift((p.prefix ? p.prefix + '/' : '') + '*');
-      refs.append(element('span',selections.join(', ')),element('small',p.strategy === 'latest' ? 'Follow latest' : 'Highest stable, then latest'));
+      if (p.discover) selections.unshift(p.prefix ? p.prefix + '/*' : 'All repositories');
+      const newest = isHub(p.host) && p.prefix && (!p.auth || p.auth === 'anonymous');
+      const mode = p.strategy || (newest ? 'newest' : 'stable');
+      const modes = {all:'All published tags', newest:'Most recent push', stable:'Highest stable, then latest', latest:'Follow latest'};
+      refs.append(element('span',selections.join(', ')),element('small',modes[mode]));
       const update = element('button','Edit','secondary');
       const remove = element('button','Delete','secondary delete');
       update.onclick = () => edit(index);
@@ -109,7 +143,21 @@
     $('timeout').value = (!reset && data.timeout) || defaults.timeout;
     $('severity').value = (!reset && data.policy?.fail_at) || defaults.policy.fail_at;
     $('checks').replaceChildren();
+    $('automatic').replaceChildren();
     for (const [field, value] of Object.entries(defaults.checks)) {
+      if (Object.hasOwn(defaults.automatic, field)) {
+        const label = element('label', labels[field]);
+        const mode = document.createElement('select');
+        mode.name = field;
+        const installed = defaults.automatic[field];
+        mode.add(new Option(installed ? 'Automatic · installed' : 'Automatic · not installed', 'auto'));
+        mode.add(new Option('Always on', 'true'));
+        mode.add(new Option('Off', 'false'));
+        mode.value = reset ? 'auto' : String(data.checks?.[field] ?? 'auto');
+        label.append(mode);
+        $('automatic').append(label);
+        continue;
+      }
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.name = field;
@@ -125,7 +173,6 @@
     revision = doc.revision;
     $('path').textContent = doc.path;
     $('raw').value = doc.text;
-    $('unlock').hidden = true;
     $('workspace').hidden = $('actions').hidden = false;
     dirty = false;
     try {
@@ -185,21 +232,14 @@
   }
   async function run(plan) {
     notice('');
-    const scan = {name: $('target').value, image: $('image').value.trim(), inventory_only: $('inventory').checked, plan};
+    const scan = {name: $('target').value, image: $('image').value.trim(), all_tags: $('all-tags').checked, inventory_only: $('inventory').checked, plan};
     try {
       status(await api('scan',{scan}));
       $('progress').scrollIntoView({block:'nearest'});
     } catch (e) { notice(e.message,true); }
   }
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
-  $('unlock').onsubmit = event => {
-    event.preventDefault();
-    key = $('key').value.trim();
-    $('key').value = '';
-    load();
-  };
   $('reload').onclick = () => { if (canLeave()) load(); };
-  $('lock').onclick = () => { if (canLeave()) { dirty = false; location.reload(); } };
   views.forEach(button => button.onclick = () => {
     if (button.getAttribute('aria-pressed') === 'true' || !canLeave()) return;
     if (dirty || !$('profile').hidden) render(defaults);
@@ -209,14 +249,24 @@
   $('workspace').oninput = event => { if (event.target.closest('form')) dirty = true; };
   window.addEventListener('beforeunload',event => { if (dirty) { event.preventDefault(); event.returnValue = true; } });
   $('add').onclick = () => edit();
-  $('auth').onchange = $('credentials').oninput = configureLogin;
-  $('discover').onchange = catalog;
+  $('auth').onchange = () => { configureLogin(); catalog(); };
+  $('credentials').oninput = configureLogin;
+  $('host').onchange = applyHost;
+  $('prefix').oninput = catalog;
+  $('discover').onchange = () => { scopeChosen = true; catalog(); };
+  $('images').oninput = () => {
+    if (!scopeChosen) {
+      $('discover').checked = !$('images').value.trim();
+      catalog();
+    }
+  };
   $('discard').onclick = () => { dirty = false; profiles(); notice(''); };
   $('profile').onsubmit = event => {
     event.preventDefault();
     const copy = structuredClone(data);
     copy.registries ||= [];
-    const p = {name:$('name').value.trim(), host:$('host').value.trim(), auth:$('auth').value, strategy:$('strategy').value};
+    const p = {name:$('name').value.trim(), host:$('host').value.trim(), auth:$('auth').value};
+    if ($('strategy').value) p.strategy = $('strategy').value;
     for (const field of ['credentials','platform','prefix']) {
       if (!$(field).disabled && $(field).value.trim()) p[field] = $(field).value.trim();
     }
@@ -239,6 +289,10 @@
     copy.policy ||= {};
     copy.policy.fail_at = $('severity').value;
     copy.checks ||= {};
+    for (const mode of $('automatic').querySelectorAll('select')) {
+      if (mode.value === 'auto') delete copy.checks[mode.name];
+      else copy.checks[mode.name] = mode.value === 'true';
+    }
     for (const input of $('checks').querySelectorAll('input')) copy.checks[input.name] = input.checked;
     save(format(copy));
   };
@@ -248,4 +302,5 @@
     try { $('raw').value = format(JSON.parse($('raw').value)); dirty = true; }
     catch(e) { notice(e.message,true); }
   };
+  load();
 })();

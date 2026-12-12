@@ -129,6 +129,7 @@ type Project struct {
 	Repository string `json:"repository,omitempty"`
 }
 type Config struct {
+	choices           fileChecks
 	Registries        []images.Profile `json:"registries,omitempty"`
 	MigrationWarnings []string         `json:"-"`
 	Portable          bool             `json:"portable"`
@@ -200,11 +201,13 @@ func Parse(path string, b []byte) (Config, error) {
 	c = c.WithoutSemgrep()
 	// Shared schemas are administrator-managed unless migration is explicitly requested.
 	var explicit struct {
+		Checks  fileChecks `json:"checks"`
 		Storage struct {
 			AutoMigrate *bool `json:"auto_migrate"`
 		} `json:"storage"`
 	}
 	_ = json.Unmarshal(b, &explicit)
+	c.choices = explicit.Checks
 	if c.Storage.Driver != "sqlite" && explicit.Storage.AutoMigrate == nil {
 		c.Storage.AutoMigrate = false
 	}

@@ -8,7 +8,7 @@ searchable reports. Run it against a directory, a built image, a GitHub reposito
 or a batch of projects. Store results locally in SQLite or share history through
 PostgreSQL or Microsoft SQL Server.
 
-**Current source: 0.6.13.** This source package is not a verified production
+**Current source: 0.6.14.** This source package is not a verified production
 binary distribution. It contains no scanner executables or vulnerability databases.
 See [validation and limitations](TESTING.md) before deployment. Production dependencies
 must be resolved and reviewed on a connected machine before publishing a release.
@@ -22,7 +22,7 @@ must be resolved and reviewed on a connected machine before publishing a release
 | Capability | Behavior |
 |---|---|
 | Inventory and SBOMs | Syft package inventory, CycloneDX JSON, SPDX JSON, and native Syft JSON |
-| Vulnerabilities | Grype matches packages to known advisories; optional secondary Trivy vulnerability analysis |
+| Vulnerabilities | Grype matches packages to known advisories. Trivy and OSV-Scanner add coverage when installed. |
 | Source and configuration checks | gosec, govulncheck, Gitleaks, Trivy, actionlint, zizmor, Hadolint, and KICS run where applicable |
 | Application license policy | Application dependencies are evaluated against configured license rules; OS licenses are excluded from the application gate |
 | Reports | Self-contained HTML, normalized JSON, SARIF, JUnit, Markdown, and policy decisions |
@@ -111,7 +111,7 @@ separately even when the scan returns a policy failure; do not chain it with `&&
 | crane | Registry image acquisition | Explicit registry targets | Managed executable |
 | Syft | Inventory and SBOM generation | Supported directory/image/archive targets | `config/syft.yaml` |
 | Grype | Dependency and OS-package vulnerabilities | Consumes the inventory from Syft | `config/grype.yaml` |
-| Trivy | Secrets, misconfiguration, and license evidence | Supported filesystem/image inputs | `config/trivy.yaml` |
+| Trivy | Vulnerabilities, secrets, misconfiguration and license evidence | Supported filesystem/image inputs | `config/trivy.yaml` |
 | Gitleaks | Secrets in the current files | Directory/rootfs snapshots; not Git history | Generated redacting configuration or reviewed override |
 | actionlint | GitHub Actions syntax and expressions | Selected workflow files | `config/actionlint.yaml` |
 | KICS | Infrastructure-as-code misconfigurations | Selected local IaC candidates | Optional trusted JSON/YAML configuration |
@@ -119,13 +119,16 @@ separately even when the scan returns a policy failure; do not chain it with `&&
 | zizmor | GitHub workflow/action security | Discovered workflow/action YAML | Built-in offline audits; explicit extension for other settings |
 | govulncheck | Go dependency vulnerabilities informed by call analysis | Selected modules with module-owned Go source | Managed Go SDK, dependency cache, and local vulnerability DB |
 | gosec | Go source security checks | Selected modules with module-owned Go source | `config/gosec.json` |
-| sbomqs | CycloneDX quality score and category breakdown | Opt-in for all inventory targets | Generated SBOM |
-| ShellCheck | Shell script analysis | Opt-in for source directories including GitHub checkouts | Isolated invocation per script |
-| OSV-Scanner | Vulnerability checks for versioned package URLs | Opt-in for all inventory targets | Local OSV databases by ecosystem |
+| sbomqs | CycloneDX quality score and category breakdown | All inventory targets when installed | Generated SBOM |
+| ShellCheck | Shell script analysis | Source directories and GitHub checkouts when installed | Isolated invocation per script |
+| OSV-Scanner | Vulnerability checks for versioned package URLs | All inventory targets when installed | Local OSV databases by ecosystem |
 
-The three opt-in checks use standalone executables. Enable them with
-`--sbomqs --shellcheck --osv-scanner` after [preparing the tools and local databases](docs/OPTIONAL-SCANNERS.md).
-`prepare --all` includes the optional binaries and OSV downloads without changing scan settings.
+**Settings → Scan defaults** uses **Automatic** for Trivy vulnerability matching,
+SBOM quality, ShellCheck and OSV-Scanner. Each runs on applicable targets when
+installed. **Off** saves an explicit `false`. **Always on** requires the tool.
+Choose **Automatic** to clear an earlier override, including a `false` saved by
+an older dashboard. The CLI uses the same rules. See [tool installation and
+local databases](docs/OPTIONAL-SCANNERS.md) before enabling new checks.
 
 The other applicable source checks are enabled by default. Existing explicit `false` settings
 are preserved. A non-Go target does not fail for absent Go tools; its Go checks are
@@ -134,8 +137,7 @@ incomplete. Syft failure blocks Grype—it does not mean Grype performed a clean
 
 General multi-language SAST is not bundled after Semgrep removal; an external
 SARIF analyzer can be configured separately. Go source analysis remains available.
-Build constraints, file-size limits, and exclusions can limit coverage. Trivy's
-secondary vulnerability scanner is disabled by default to reduce overlap.
+Build constraints, file-size limits, and exclusions can limit coverage.
 
 KICS runs as a standalone executable with local queries and libraries; no Docker or
 Checkmarx account is needed. Its default version is pinned to 2.1.20, which publishes
@@ -161,11 +163,15 @@ in the launcher's `.env`. See [authentication, platforms and offline use](docs/I
 and [image entries in a batch](docs/BATCH.md#image-entries).
 
 Open **Settings → Registries** to configure [registry profiles](docs/IMAGES.md#registry-profiles)
-with separate logins, discover repositories or select specific images.
-Preview the selections before scanning. See [example JSON](examples/registries.json).
+with separate logins. Leave images blank for the whole visible catalog, or paste
+a public Docker Hub account URL such as [kthse](https://hub.docker.com/u/kthse)
+to discover its public repositories. Select **All published tags** to include
+every version. Preview the list before downloading. See [registry examples](examples/registries.json)
+and the [public Docker Hub example](examples/docker-hub.json).
 
 ```sh
 ./run.sh cli registries --plan
+./run.sh cli registries kthse --all-tags --plan
 ./run.sh cli registries public --image library/alpine:3.22 --inventory-only
 ```
 
@@ -263,7 +269,7 @@ own enforcement policy. Explicit selection is a trust decision, not a sandbox.
       "native_config": "config/hadolint.yaml"
     }
   },
-  "checks": { "hadolint": true, "trivy_vulnerabilities": false },
+  "checks": { "hadolint": true },
   "policy": { "fail_at": "high", "fail_on_review": true }
 }
 ```
@@ -362,8 +368,8 @@ See [license conflict reports](docs/HISTORY.md#license-conflict-reports).
 Portfolio totals use the latest matching run per project, not a sum of all history.
 Incomplete runs are visible and are not treated as clean zero-finding assessments.
 Comparisons preserve coverage warnings; “no longer reported” is not proof of remediation.
-History is read-only. The loopback dashboard also has a key-protected
-[Settings editor](docs/RUNNING.md#settings-editor). It backs up the active config
+History is read-only. The loopback dashboard opens its [Settings editor](docs/RUNNING.md#settings-editor)
+without a key. Use a trusted local machine. The editor backs up the active config
 before saving. With `run.sh`, edit `.run-settings.json` or the file selected by
 `SEKSCAN_CONFIG_FILE`. Inline `SEKSCAN_SETTINGS_JSON` seeds a new file once.
 See [the history guide](docs/HISTORY.md).
@@ -486,7 +492,7 @@ process for immutable releases instead. See [release workflow details](docs/RELE
 For an explicit local build after dependency review:
 
 ```bash
-bash scripts/build-release.sh --version 0.6.13 --targets all
+bash scripts/build-release.sh --version 0.6.14 --targets all
 ```
 
 The ZIPs contain sekscan and documentation, **not predownloaded scanner runtimes or

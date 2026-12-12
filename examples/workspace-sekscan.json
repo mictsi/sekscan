@@ -91,7 +91,6 @@
     "licenses": true,
     "secrets": true,
     "misconfigurations": true,
-    "trivy_vulnerabilities": false,
     "gitleaks": true,
     "actionlint": true
   },

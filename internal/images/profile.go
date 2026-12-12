@@ -1,6 +1,8 @@
 package images
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -20,6 +22,27 @@ type Profile struct {
 	Images      []string `json:"images,omitempty"`
 }
 
+// A host without an image list selects the registry catalog. An explicit
+// false still requires at least one named image.
+func (p *Profile) UnmarshalJSON(data []byte) error {
+	type plain Profile
+	var input struct {
+		plain
+		Discover *bool `json:"discover"`
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&input); err != nil {
+		return err
+	}
+	*p = Profile(input.plain)
+	p.Discover = len(p.Images) == 0
+	if input.Discover != nil {
+		p.Discover = *input.Discover
+	}
+	return nil
+}
+
 var (
 	profileName   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 	credentialKey = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,47}$`)
@@ -33,7 +56,50 @@ func (p Profile) Mode() string {
 	return p.Auth
 }
 
+// Normalize accepts Docker Hub user pages as shorthand for a public
+// namespace. Only the exact Hub URL shape can supply a registry prefix.
+func (p Profile) Normalize() (Profile, error) {
+	switch p.Host {
+	case "hub.docker.com", "index.docker.io", "registry-1.docker.io":
+		p.Host = "docker.io"
+	default:
+		if suffix, ok := strings.CutPrefix(p.Host, "https://hub.docker.com/u/"); ok {
+			namespace := strings.TrimSuffix(suffix, "/")
+			if !pathPart.MatchString(namespace) || (p.Prefix != "" && p.Prefix != namespace) {
+				return p, fmt.Errorf("invalid Docker Hub user URL or conflicting namespace")
+			}
+			p.Host, p.Prefix = "docker.io", namespace
+		}
+	}
+	if p.Host == "docker.io" {
+		if p.Discover && p.Prefix == "" {
+			return p, fmt.Errorf("Docker Hub discovery requires a user or organization namespace")
+		}
+		if p.Prefix != "" && !pathPart.MatchString(p.Prefix) {
+			return p, fmt.Errorf("use a single Docker Hub namespace, such as kthse")
+		}
+		if p.Strategy == "" && p.Prefix != "" && p.Mode() == "anonymous" {
+			p.Strategy = "newest"
+		}
+	}
+	return p, nil
+}
+
+func (p Profile) Qualify(ref string) string {
+	if p.Host == "docker.io" && !strings.Contains(ref, "/") && ref != "" {
+		if p.Prefix != "" {
+			return p.Prefix + "/" + ref
+		}
+		return "library/" + ref
+	}
+	return ref
+}
+
 func (p Profile) Validate() error {
+	p, err := p.Normalize()
+	if err != nil {
+		return err
+	}
 	if !profileName.MatchString(p.Name) {
 		return fmt.Errorf("name must be 1..63 lowercase letters, digits, underscores or hyphens, starting with a letter or digit")
 	}
@@ -50,10 +116,14 @@ func (p Profile) Validate() error {
 	if p.Platform != "" && !ValidPlatform(p.Platform) {
 		return fmt.Errorf("invalid platform")
 	}
-	if p.Strategy != "" && p.Strategy != "stable" && p.Strategy != "latest" {
-		return fmt.Errorf("strategy must be stable or latest")
+	if p.Strategy == "newest" {
+		if p.Host != "docker.io" || p.Mode() != "anonymous" {
+			return fmt.Errorf("newest requires anonymous Docker Hub access")
+		}
+	} else if p.Strategy != "" && p.Strategy != "stable" && p.Strategy != "latest" && p.Strategy != "all" {
+		return fmt.Errorf("strategy must be stable, latest, newest or all")
 	}
-	if p.Prefix != "" && (!p.Discover || !validRepository(p.Prefix)) {
+	if p.Prefix != "" && ((!p.Discover && p.Host != "docker.io") || !validRepository(p.Prefix)) {
 		return fmt.Errorf("prefix requires discovery and a repository path without a trailing slash")
 	}
 	if !p.Discover && len(p.Images) == 0 {
@@ -61,7 +131,7 @@ func (p Profile) Validate() error {
 	}
 	seen := map[string]bool{}
 	for i, ref := range p.Images {
-		repo, _, err := p.Split(ref)
+		repo, _, err := p.Split(p.Qualify(ref))
 		if err != nil {
 			return fmt.Errorf("images[%d]: %w", i, err)
 		}

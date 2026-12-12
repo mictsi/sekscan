@@ -79,12 +79,21 @@ sensitive because image content and metadata can contain private information.
 
 ## Registry profiles
 
-In the local dashboard, open **Settings → Registries**. Select **Add registry**
-and enter its host, login mode, and either a list of relative image references
-or a catalog scope. Save, then select **Preview images** to check the plan.
-**Download and scan** resolves the selection again and runs the configured
-checks. Select **Inventory only** for package and SBOM collection. You can
-cancel an active run or open its stored scans as they finish.
+In **Settings → Registries**, select **Add registry**. Enter the registry host
+and login mode. Leave **Images** empty to include all repositories in the
+visible catalog. Entering a specific image on a new profile narrows the scope.
+Check **Include all repositories in scope** to combine discovery with pins.
+
+For [kthse on Docker Hub](https://hub.docker.com/u/kthse), paste the user URL
+into **Registry host or Docker Hub profile**. The editor fills in `docker.io`
+and namespace `kthse`. No login is needed for public images. The [example
+config](../examples/docker-hub.json) also works directly.
+
+Save, then select **Preview images** to check the resolved references and
+any incomplete listings. **Download and scan** resolves the selection again
+and runs the configured checks. Select **Inventory only** for package and
+SBOM collection. You can cancel an active run or open its stored scans as
+they finish.
 
 You can also edit the `registries` array directly in the
 [active configuration](RUNNING.md#settings-editor). The
@@ -95,6 +104,8 @@ profiles you use and keep other settings in place.
 ```json
 {
   "registries": [
+    {"name": "kthse", "host": "https://hub.docker.com/u/kthse"},
+    {"name": "mirror", "host": "registry.example.org", "strategy": "all"},
     {"name": "public", "host": "docker.io", "images": ["library/alpine"]},
     {
       "name": "prod", "host": "registry.example.org:5000",
@@ -125,36 +136,55 @@ to fail and `auto` to use anonymous access.
 
 ### Image selection
 
-- Supply one relative reference per repository in `images`. Tags and
-  `@sha256:` digests are literal. You can pin an exception to catalog discovery
-  by listing that repository explicitly.
-- Enable `discover` to request the registry's
-  [repository catalog](https://distribution.github.io/distribution/spec/api/#listing-repositories).
-  An optional `prefix` such as `team` matches `team` and `team/...`.
-  Without a prefix, the entire visible catalog is in scope. Catalog visibility
-  depends on the registry and account. Use explicit images when listing is
-  disabled. Up to 1,000 targets can run per batch.
-- For untagged repositories, `strategy: "stable"` (default) chooses the
-  highest numeric `X.Y.Z` or `vX.Y.Z`, ignoring prereleases and variant
-  suffixes. It falls back to the literal `latest` tag when present.
-  Use `"strategy": "latest"` to follow that tag without listing tags. Neither
-  strategy uses upload time. A denied tag listing requires a pin or the
-  `latest` strategy.
-- The stable project key is `profile/repository`. A new tag updates the
-  latest scan for that project. Use distinct profiles to track different
-  platforms or release lines separately. The optional profile `platform`
-  overrides the registry default.
-- Resolution errors are reported as incomplete. Other matching repositories
-  still run. Each pull uses a temporary archive, which is deleted after
-  scanning. The app does not import images into Docker or run a background
-  polling service.
+Omitting `images` enables discovery. Other registries must expose a
+[repository catalog](https://distribution.github.io/distribution/spec/api/#listing-repositories)
+to the selected login. A `prefix` such as `team` matches `team` and `team/...`.
+Without a prefix the whole visible catalog is in scope. If listing is disabled,
+supply explicit images. One entry per repository is allowed. Set `"discover": true`
+alongside an image list to include the catalog and pin exceptions. Explicit tags
+and `@sha256:` digests take precedence over version selection.
+
+Docker Hub discovery uses the public [namespace](https://docs.docker.com/reference/api/hub/latest/operations/listNamespaceRepositories/)
+and [tags](https://docs.docker.com/reference/api/hub/latest/operations/listRepositoryTags/)
+APIs. Use a user URL or set `"host": "docker.io", "prefix": "kthse"`.
+A plain name such as `kth-nodejs-api` expands to `kthse/kth-nodejs-api`.
+Discovery requires a namespace. Give private Docker Hub repositories explicitly
+and choose a login for their tag listings and pulls. The public listing client
+does not send your registry credentials. A listing over 100 pages of 100 entries
+is reported as incomplete.
+
+| Version selection | Behavior for repositories without a pin |
+|---|---|
+| Automatic (omit `strategy`) | Most recent push for anonymous Docker Hub namespaces. Highest stable release with a fallback to `latest` elsewhere. |
+| `"all"` | Scan every published tag, including prereleases and variants. Tags sharing a digest get separate reports. |
+| `"newest"` | Use Docker Hub push time, falling back to last updated time. Requires anonymous Docker Hub access. |
+| `"stable"` | Select the highest numeric `X.Y.Z` or `vX.Y.Z`, then the literal `latest` tag if no stable tag exists. |
+| `"latest"` | Pull the literal `latest` tag without listing tags. |
+
+**All published tags** or `--all-tags` overrides the strategy for one run.
+Preview first. Large registries may require substantial transfer time and
+report storage. Each tag uses the profile's platform or the platform default.
+Untagged manifests are outside the tag listing.
+
+One-version scans keep a project key per repository. All-tag scans use a
+separate project per tag so versions stay visible in the latest dependency
+and license reports. The usual key is `profile/repository:tag`. Long keys
+and tags with uppercase letters get a hash suffix. Matching profile and
+Docker Hub namespace names appear only once.
+
+Resolution errors are reported as incomplete. Other matching repositories
+still run. Each pull uses a temporary archive, which is deleted after
+scanning. The app does not import images into Docker or run a background
+polling service.
 
 ### Run profiles from the CLI
 
 ```sh
 ./run.sh cli registries --plan
-./run.sh cli registries --inventory-only
-./run.sh cli registries public
+./run.sh cli registries kthse --all-tags --plan
+./run.sh cli registries kthse --all-tags
+./run.sh cli registries kthse --image kth-nodejs-api:2.4 --inventory-only
+./run.sh cli registries mirror --inventory-only
 ./run.sh cli registries public --image library/alpine:3.22 --inventory-only
 ```
 

@@ -1,8 +1,17 @@
 # Standalone SBOM and shell checks
 
-The three checks are opt-in. They run locally without containers or a hosted
-account. You can enable each independently. An enabled, applicable check that
-cannot finish makes the assessment incomplete. `--inventory-only` skips all three.
+SBOM quality, ShellCheck, OSV-Scanner and Trivy vulnerability matching default
+to **Automatic** in **Settings → Scan defaults**. They run when installed and
+applicable. Portable workspaces check managed installations in the selected bin
+directory. Non-portable configurations can also use configured paths or PATH.
+An enabled check that cannot finish makes the assessment incomplete.
+`--inventory-only` skips these checks.
+
+In JSON, omit `checks.sbomqs`, `checks.shellcheck`, `checks.osv_scanner` and
+`checks.trivy_vulnerabilities` for automatic selection. Set any to `false` to
+skip it or `true` to require it. Remove a previously saved boolean to follow
+the installation again. Trivy secrets, misconfiguration and license checks
+have separate settings.
 
 | Tool and initial pin | Input | Where to look |
 |---|---|---|
@@ -12,8 +21,8 @@ cannot finish makes the assessment incomplete. `--inventory-only` skips all thre
 
 ## Prepare and scan
 
-Merge the relevant keys into your existing trusted settings. This example
-selects three OSV ecosystems and leaves the rest of the scanner suite unchanged.
+This example requires all three tools even before installation and selects
+three OSV ecosystems for preparation. Merge the relevant keys into your file.
 
 ```json
 {
@@ -42,8 +51,8 @@ and scanning. The examples below assume the settings are in `./workspace/sekscan
 ./sekscan scan dir:../my-service --project my-service --home ./workspace --offline
 ```
 
-For one-off checks, use `prepare --all --yes` to install all configured tools and
-databases, including the optional ones. OSV downloads can total hundreds of MiB.
+Use `prepare --all --yes` to install all configured tools and databases.
+Newly installed tools participate in subsequent automatic scans. OSV downloads can total hundreds of MiB.
 Narrow `osv_ecosystems` before preparation to limit downloads. A binary-only
 install with `deps install sbomqs shellcheck osv-scanner --yes` leaves databases
 unchanged. `db update` refreshes enabled checks. Use `db update --all` when OSV

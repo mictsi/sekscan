@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sekscan/internal/config"
+	"sekscan/internal/deps"
 	"sekscan/internal/scan"
 	"sekscan/internal/workspace"
 	"strconv"
@@ -89,6 +90,10 @@ func setupRuntime(args []string) (*appRuntime, error) {
 		}
 	}
 	if e = c.ValidatePortable(); e != nil {
+		return nil, e
+	}
+	c.ResolveChecks(deps.InstalledChecks(c))
+	if e = c.Validate(); e != nil {
 		return nil, e
 	}
 	if e = workspace.Ensure(c); e != nil {

@@ -664,10 +664,7 @@ func serveHistory(ctx context.Context, c config.Config, address, project string,
 	defer db.Close()
 	handler := historyHandlerForProject(db, c, project)
 	if rt, ok := ctx.Value(runtimeKey{}).(*appRuntime); ok && project == "" && rt.Selection.File != "" {
-		editor, err := newSettingsEditor(ctx, rt, historyDashboard(db, c, project, true))
-		if err != nil {
-			return err
-		}
+		editor := newSettingsEditor(ctx, rt, historyDashboard(db, c, project, true))
 		defer editor.close()
 		handler = editor
 	}

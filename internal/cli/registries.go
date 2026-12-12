@@ -14,18 +14,25 @@ import (
 	"sekscan/internal/config"
 	"sekscan/internal/deps"
 	"sekscan/internal/images"
+	"sekscan/internal/model"
 	"sekscan/internal/runner"
 )
 
 type registryList func(context.Context, images.Profile, string) ([]string, error)
 
-// Use the same binary and isolated login scope for metadata as for the pull.
-// An empty repository requests the registry catalog.
+// An empty repository requests the registry catalog. Public Docker Hub
+// metadata uses the Hub API. Other queries use the same login as the pull.
 func craneList(c config.Config) registryList {
 	d := deps.NewConfigured(c.Paths.Bin, c)
 	tool := c.Tools["crane"]
 	var status deps.Status
 	return func(ctx context.Context, p images.Profile, repo string) ([]string, error) {
+		if p.Host == "docker.io" && (repo == "" || p.Mode() == "anonymous" && (p.Prefix != "" || p.Strategy == "newest")) {
+			timeout, _ := time.ParseDuration(c.Timeout)
+			ctx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			return images.HubList(ctx, p.Prefix, repo)
+		}
 		if status.Path == "" && status.Error == "" {
 			status = d.Inspect(ctx, "crane", tool)
 		}
@@ -64,6 +71,7 @@ func craneList(c config.Config) registryList {
 }
 
 type registryRequest struct {
+	AllTags       bool   `json:"all_tags"`
 	Name          string `json:"name"`
 	Image         string `json:"image"`
 	Plan          bool   `json:"plan"`
@@ -79,12 +87,20 @@ func registryJobs(ctx context.Context, profiles []images.Profile, req registryRe
 		if req.Name != "" && p.Name != req.Name {
 			continue
 		}
+		p, err := p.Normalize()
+		if err != nil {
+			return nil, err
+		}
+		if req.AllTags {
+			p.Strategy = "all"
+		}
 		entries := p.Images
 		if req.Image != "" {
 			entries = []string{req.Image}
 		}
 		refs := map[string]string{}
 		for _, ref := range entries {
+			ref = p.Qualify(ref)
 			repo, _, err := p.Split(ref)
 			if err != nil {
 				return nil, err
@@ -117,9 +133,6 @@ func registryJobs(ctx context.Context, profiles []images.Profile, req registryRe
 				jobs = append(jobs, batch.Job{Project: p.Name, Kind: "image", ImageSource: "registry", Image: p.Host, PlanError: err.Error()})
 			}
 		}
-		if len(jobs)+len(refs) > batch.MaxProjects {
-			return nil, fmt.Errorf("more than %d registry targets; narrow the catalog prefix or select one profile", batch.MaxProjects)
-		}
 		repos := make([]string, 0, len(refs))
 		for repo := range refs {
 			repos = append(repos, repo)
@@ -130,30 +143,85 @@ func registryJobs(ctx context.Context, profiles []images.Profile, req registryRe
 				return nil, ctx.Err()
 			}
 			ref := refs[repo]
-			job := batch.Job{Kind: "image", ImageSource: "registry", Project: p.Name + "/" + repo, Platform: p.Platform, RegistryAuth: p.Mode(), RegistryCredentials: p.Credentials, Settings: batch.Settings{InventoryOnly: &req.InventoryOnly}}
-			if ref == repo {
-				tag := "latest"
-				if p.Strategy != "latest" {
-					tags, err := list(ctx, p, repo)
-					if err == nil {
-						tag, err = images.SelectTag(tags)
-					}
-					if err != nil {
-						job.PlanError = err.Error()
-					}
-				}
-				if job.PlanError == "" {
-					ref += ":" + tag
-				}
+			project := p.Name + "/" + repo
+			if p.Host == "docker.io" && p.Name == p.Prefix && strings.HasPrefix(repo, p.Name+"/") {
+				project = repo
 			}
+			job := batch.Job{Kind: "image", ImageSource: "registry", Project: project, Platform: p.Platform, RegistryAuth: p.Mode(), RegistryCredentials: p.Credentials, Settings: batch.Settings{InventoryOnly: &req.InventoryOnly}}
 			job.Image = p.Host + "/" + ref
-			jobs = append(jobs, job)
+			if ref != repo {
+				jobs = append(jobs, job)
+				continue
+			}
+			tags, err := selectedTags(ctx, p, repo, list)
+			if err != nil {
+				job.PlanError = err.Error()
+				jobs = append(jobs, job)
+				continue
+			}
+			for _, tag := range tags {
+				item := job
+				item.Image += ":" + tag
+				if p.Strategy == "all" {
+					item.Project = tagProject(project, tag)
+				}
+				jobs = append(jobs, item)
+			}
 		}
 	}
 	if len(jobs) == 0 {
 		return nil, fmt.Errorf("no matching registries; add a registry profile in Settings or check the profile name")
 	}
 	return jobs, nil
+}
+
+// Per-tag keys keep every published version visible in latest-scan views.
+// Bound long keys and disambiguate case-sensitive tags on case-folding stores.
+func tagProject(project, tag string) string {
+	key := project + ":" + tag
+	if len(key) > 256 || tag != strings.ToLower(tag) {
+		key = key[:min(len(key), 239)] + "-" + model.Hash(key)[:16]
+	}
+	return key
+}
+
+func selectedTags(ctx context.Context, p images.Profile, repo string, list registryList) ([]string, error) {
+	if p.Strategy == "latest" {
+		return []string{"latest"}, nil
+	}
+	tags, err := list(ctx, p, repo)
+	if err != nil {
+		return nil, err
+	}
+	if p.Strategy != "all" && p.Strategy != "newest" {
+		tag, err := images.SelectTag(tags)
+		if err != nil {
+			return nil, err
+		}
+		return []string{tag}, nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, tag := range tags {
+		if tag == "" || seen[tag] {
+			continue
+		}
+		if _, _, err := p.Split(repo + ":" + tag); err != nil {
+			return nil, fmt.Errorf("registry returned an invalid image tag")
+		}
+		seen[tag] = true
+		out = append(out, tag)
+		if p.Strategy == "newest" {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no published tags found")
+	}
+	if p.Strategy == "all" {
+		sort.Strings(out)
+	}
+	return out, nil
 }
 
 func registriesCommand(ctx context.Context, args []string, out, errOut io.Writer) (int, error) {
@@ -167,6 +235,7 @@ func registriesCommand(ctx context.Context, args []string, out, errOut io.Writer
 		req.Image = ref
 		return nil
 	})
+	f.BoolVar(&req.AllTags, "all-tags", false, "scan every published tag for each unpinned repository")
 	f.BoolVar(&req.InventoryOnly, "inventory-only", false, "generate only inventory and SBOMs")
 	f.BoolVar(&req.Plan, "plan", false, "query catalogs and tags and print the plan without pulling images")
 	dest := f.String("out", "registry-reports", "report root")

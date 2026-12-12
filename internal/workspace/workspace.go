@@ -59,7 +59,7 @@ func Initialize(root string, createMain bool) ([]string, error) {
 		t.NativeConfig = "config/" + file
 		c.Tools[name] = t
 	}
-	b, e := json.MarshalIndent(c, "", "  ")
+	b, e := json.MarshalIndent(c.FileSettings(), "", "  ")
 	if e != nil {
 		return nil, e
 	}

@@ -27,14 +27,14 @@ import (
 	"sekscan/internal/store"
 )
 
-var Version = "0.6.13"
+var Version = "0.6.14"
 
 const help = `sekscan — local-first application and container security
 
 Usage:
   sekscan scan [target] --project NAME [options]
   sekscan <typed-target> --project NAME [options]  e.g. dir:/path/to/app
-  sekscan registries [NAME] [--image REPOSITORY[:TAG]] [--plan] [--inventory-only]
+  sekscan registries [NAME] [--image REPOSITORY[:TAG]] [--all-tags] [--plan] [--inventory-only]
   sekscan batch FILE.json [--dry-run] [options]
   sekscan batch validate FILE.json | batch schema
   sekscan github OWNER/REPO [--ref REF] [--project NAME] [options]
@@ -343,6 +343,9 @@ func scanCommand(ctx context.Context, args []string, out, errOut io.Writer) (int
 			}
 		}
 	}
+	if !*inventoryOnly && !visited["trivy-vuln"] && c.AutomaticTrivy() && (*install || target.Kind == "sbom") {
+		c.Checks.TrivyVulnerabilities = target.Kind != "sbom" && deps.InstalledChecks(c)["trivy_vulnerabilities"]
+	}
 	var baseline *model.Report
 	if *baselineFile != "" {
 		baseline, e = report.Load(*baselineFile)
@@ -549,7 +552,7 @@ func configCommand(ctx context.Context, args []string, out, errOut io.Writer) er
 		if _, e := os.Stat(*file); e == nil {
 			return fmt.Errorf("configuration already exists")
 		}
-		if e := store.JSON(*file, config.Default()); e != nil {
+		if e := store.JSON(*file, config.Default().FileSettings()); e != nil {
 			return e
 		}
 		fmt.Fprintln(out, "Created", *file, "— discovered automatically for local commands")
@@ -573,7 +576,7 @@ func configCommand(ctx context.Context, args []string, out, errOut io.Writer) er
 		if err = c.Validate(); err != nil {
 			return err
 		}
-		if err = store.JSON(*file, c.ForSave(dir)); err != nil {
+		if err = store.JSON(*file, c.ForSave(dir).FileSettings()); err != nil {
 			return err
 		}
 		fmt.Fprintln(out, "Created", *file, "without Semgrep; remaining checks, policy, storage and pins preserved")
@@ -610,7 +613,7 @@ func configCommand(ctx context.Context, args []string, out, errOut io.Writer) er
 		if err = c.Validate(); err != nil {
 			return err
 		}
-		if err = store.JSON(*file, c.ForSave(dir)); err != nil {
+		if err = store.JSON(*file, c.ForSave(dir).FileSettings()); err != nil {
 			return err
 		}
 		fmt.Fprintln(out, "Created", *file, "with the default scanner suite; policy, paths, pins and explicit custom definitions preserved")
@@ -762,7 +765,7 @@ func depsCommand(ctx context.Context, args []string, out, errOut io.Writer) erro
 			if _, err := os.Stat(*output); err == nil {
 				return fmt.Errorf("lock output already exists; choose another --out path")
 			}
-			if e = store.JSON(*output, c.ForSave(filepath.Dir(*output))); e != nil {
+			if e = store.JSON(*output, c.ForSave(filepath.Dir(*output)).FileSettings()); e != nil {
 				return e
 			}
 			fmt.Fprintln(out, "Wrote", *output)

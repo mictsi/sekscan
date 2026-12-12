@@ -78,16 +78,17 @@ still use sekscan's existing environment filtering.
 
 ## Settings editor
 
-Open **Settings** in the unfiltered local dashboard. Read the owner-only key
-file at the path shown on the page and paste the key to unlock that tab. A new
-key is generated each time the dashboard starts. Use **Lock** when finished.
-Keep the key private. Anyone with it and access to the loopback dashboard
-can change trusted executable settings and run scans.
+Open **Settings** in the unfiltered local dashboard. It opens without a key.
+Only use this dashboard on a trusted machine. Other users and processes with
+access to the loopback server can edit executable settings and start scans.
+Keep it off shared networks and reverse proxies.
 
 - **Registries** lets you add, inspect, edit and delete
   [registry profiles](IMAGES.md#registry-profiles) and preview or run image scans.
   Deleting a profile preserves its scan history.
-- **Scan defaults** controls checks, timeout and failure severity.
+- **Scan defaults** controls checks, timeout and failure severity. **Automatic**
+  follows installed tools. **Always on** and **Off** persist a choice even if the
+  installation changes. Select **Automatic** and save to clear a previous override.
 - **Edit JSON** edits the complete selected file, including paths, storage,
   tools, extensions, policies and exceptions. Use **Reload from disk** after
   editing in another program. If the file changed on disk, a stale save or

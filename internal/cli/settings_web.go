@@ -2,35 +2,32 @@ package cli
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"sync"
 
 	"sekscan/internal/batch"
 	"sekscan/internal/config"
+	"sekscan/internal/deps"
 	"sekscan/internal/ui"
 )
 
 var settingsTemplate = template.Must(template.ParseFS(historyAssets, "historyweb/settings.html"))
 
 type settingsEditor struct {
-	history   http.Handler
-	rt        *appRuntime
-	key, path string
-	ctx       context.Context
-	stop      context.CancelFunc
-	mu        sync.Mutex
-	state     registryState
-	cancel    context.CancelFunc
-	done      sync.WaitGroup
+	history http.Handler
+	rt      *appRuntime
+	ctx     context.Context
+	stop    context.CancelFunc
+	mu      sync.Mutex
+	state   registryState
+	cancel  context.CancelFunc
+	done    sync.WaitGroup
 }
 
 type registryState struct {
@@ -41,24 +38,9 @@ type registryState struct {
 	Result  *batchResult `json:"result,omitempty"`
 }
 
-func newSettingsEditor(parent context.Context, rt *appRuntime, history http.Handler) (*settingsEditor, error) {
-	// Configuration can contain executable definitions. Bind edits and scans to
-	// a private, per-process key even when other users can reach the loopback port.
-	f, err := os.CreateTemp("", "sekscan-settings-*.key")
-	if err != nil {
-		return nil, fmt.Errorf("cannot create private settings key: %w", err)
-	}
-	key := rand.Text()
-	_, err = f.WriteString(key + "\n")
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
-		_ = os.Remove(f.Name())
-		return nil, fmt.Errorf("cannot save private settings key")
-	}
+func newSettingsEditor(parent context.Context, rt *appRuntime, history http.Handler) *settingsEditor {
 	ctx, stop := context.WithCancel(parent)
-	return &settingsEditor{rt: rt, history: history, key: key, path: f.Name(), ctx: ctx, stop: stop}, nil
+	return &settingsEditor{rt: rt, history: history, ctx: ctx, stop: stop}
 }
 
 func (s *settingsEditor) close() {
@@ -66,7 +48,6 @@ func (s *settingsEditor) close() {
 	s.stop()
 	s.mu.Unlock()
 	s.done.Wait()
-	_ = os.Remove(s.path)
 }
 
 func (s *settingsEditor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -82,10 +63,7 @@ func (s *settingsEditor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-	_ = settingsTemplate.Execute(w, struct {
-		Shell   template.HTML
-		KeyFile string
-	}{shell, s.path})
+	_ = settingsTemplate.Execute(w, shell)
 }
 
 type settingsRequest struct {
@@ -95,12 +73,19 @@ type settingsRequest struct {
 	Scan     registryRequest `json:"scan"`
 }
 
+// Apply directory overrides only while the file still selects the same
+// workspace. Saving new paths validates the installation they will select.
+func (s *settingsEditor) resolveChecks(c *config.Config) map[string]bool {
+	if c.Paths == s.rt.FilePaths {
+		c.Paths = s.rt.Config.Paths
+	}
+	installed := deps.InstalledChecks(*c)
+	c.ResolveChecks(installed)
+	return installed
+}
+
 // Only the origin-checked, JSON-only POST endpoint reaches this method.
 func (s *settingsEditor) ServeSettings(w http.ResponseWriter, r *http.Request) {
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Sekscan-Key")), []byte(s.key)) != 1 {
-		http.Error(w, "Enter the current settings key from the local file.", 403)
-		return
-	}
 	var req settingsRequest
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 9<<20))
 	d.DisallowUnknownFields()
@@ -113,10 +98,26 @@ func (s *settingsEditor) ServeSettings(w http.ResponseWriter, r *http.Request) {
 	case "load", "save":
 		var doc config.Document
 		var err error
+		var installed map[string]bool
 		if req.Action == "load" {
 			doc, err = selection.ReadDocument()
+			if err == nil {
+				c, parseErr := selection.ValidateDocument(doc.Text)
+				if parseErr != nil {
+					c = s.rt.Config
+				}
+				installed = s.resolveChecks(&c)
+			}
 		} else {
-			doc, err = selection.SaveDocument(req.Text, req.Revision)
+			var c config.Config
+			c, err = selection.ValidateDocument(req.Text)
+			if err == nil {
+				installed = s.resolveChecks(&c)
+				err = c.Validate()
+			}
+			if err == nil {
+				doc, err = selection.SaveDocument(req.Text, req.Revision)
+			}
 		}
 		if errors.Is(err, config.ErrChanged) {
 			http.Error(w, err.Error(), 409)
@@ -127,7 +128,8 @@ func (s *settingsEditor) ServeSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defaults := config.Default()
-		writeHistoryJSON(w, map[string]any{"document": doc, "checks": defaults.Checks, "policy": defaults.Policy, "timeout": defaults.Timeout})
+		defaults.ResolveChecks(installed)
+		writeHistoryJSON(w, map[string]any{"document": doc, "checks": defaults.Checks, "automatic": installed, "policy": defaults.Policy, "timeout": defaults.Timeout})
 	case "scan":
 		doc, err := selection.ReadDocument()
 		if err != nil || doc.Revision != req.Revision {
@@ -143,9 +145,12 @@ func (s *settingsEditor) ServeSettings(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Restart the dashboard after changes to storage, workspace paths or namespace.", 409)
 			return
 		}
-		// The original directory overrides are still authoritative for this server.
-		c.Paths = s.rt.Config.Paths
+		s.resolveChecks(&c)
 		if err := c.ValidatePortable(); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if err := c.Validate(); err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
@@ -198,7 +203,13 @@ func (s *settingsEditor) runRegistries(ctx context.Context, c config.Config, req
 		s.state.Message = err.Error()
 	case req.Plan:
 		s.state.Plan = jobs
-		s.state.Message = "Preview complete. No images downloaded."
+		ready := 0
+		for _, job := range jobs {
+			if job.PlanError == "" {
+				ready++
+			}
+		}
+		s.state.Message = fmt.Sprintf("Preview · %d images ready · %d incomplete", ready, len(jobs)-ready)
 	case s.state.Result != nil:
 		b := s.state.Result
 		s.state.Message = fmt.Sprintf("%d passed · %d failed policy · %d incomplete · %d skipped", b.Passed, b.Failed, b.Incomplete, b.Skipped)

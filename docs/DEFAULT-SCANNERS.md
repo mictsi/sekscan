@@ -1,4 +1,4 @@
-# Default source scanners — 0.6.13
+# Default source scanners — 0.6.14
 
 ## Go applicability
 
@@ -27,9 +27,9 @@ its own `required`, offline, arguments and parser settings govern execution.
 | govulncheck | Each discovered go.mod directory with its own Go source, including nested modules | SARIF → code findings | Managed local DB URL and controlled arguments | Managed govulncheck, Go SDK, prepared dependency cache and Go vulnerability DB |
 | gosec | Each discovered go.mod directory with its own Go source, including nested modules | Native JSON → code findings | config/gosec.json | Managed gosec, Go SDK and prepared dependency cache |
 
-Syft, Grype and Trivy retain their existing default responsibilities. Trivy's second
-vulnerability matcher stays off unless explicitly enabled. Gitleaks scans current
-files, not Git history. Source checks do not run against image/archive/SBOM targets;
+Trivy vulnerability matching, sbomqs, OSV-Scanner and ShellCheck follow
+[installed tools](OPTIONAL-SCANNERS.md) unless explicitly enabled or disabled.
+Gitleaks scans current files without Git history. Source checks do not run against image/archive/SBOM targets;
 rootfs additionally supports Gitleaks. A Dockerfile is not a built-container scan.
 
 No matching input is **skipped / not required**, with its reason recorded. A missing

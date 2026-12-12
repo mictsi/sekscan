@@ -4,14 +4,11 @@
 #main code { font-size: .875rem; }
 #main h2 { font-size: 1.125rem; }
 #main h3 { margin: 1.5rem 0 0; }
-#unlock { max-inline-size: 42rem; }
-#key-file { display: block; padding: .75rem; background: var(--sk-color-surface-sunken); }
 #file-info { font-size: .875rem; }
 .box { padding: 1.25rem; }
 .box > p, .box > small, .box > label { margin-block: .8rem; }
 .controls, .entry { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .box > .controls { margin-block-start: 1rem; }
-#unlock .controls { align-items: end; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-block: 1rem; }
 .wide { grid-column: 1 / -1; }
 .grid > * { min-inline-size: 0; }

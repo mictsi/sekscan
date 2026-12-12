@@ -82,21 +82,14 @@ func TestSettingsBoundaryAndSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	editor, err := newSettingsEditor(t.Context(), &appRuntime{Config: c, Selection: sel, FilePaths: c.Paths}, http.NotFoundHandler())
-	if err != nil {
-		t.Fatal(err)
-	}
+	editor := newSettingsEditor(t.Context(), &appRuntime{Config: c, Selection: sel, FilePaths: c.Paths}, http.NotFoundHandler())
 	defer editor.close()
-	if st, err := os.Stat(editor.path); err != nil || st.Mode().Perm() != 0600 {
-		t.Fatal("settings key should be private")
-	}
 	const host = "127.0.0.1:8080"
 	const origin = "http://" + host
 	secured := server.SecureHandler(host, editor)
-	request := func(method, path, key, source, body string, want int) string {
+	request := func(method, path, source, body string, want int) string {
 		t.Helper()
 		r := httptest.NewRequest(method, origin+path, strings.NewReader(body))
-		r.Header.Set("X-Sekscan-Key", key)
 		r.Header.Set("Origin", source)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -106,31 +99,129 @@ func TestSettingsBoundaryAndSave(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	page := request("GET", "/settings", "", "", "", 200)
-	if strings.Contains(page, editor.key) || strings.Contains(page, sel.File) || !strings.Contains(page, editor.path) {
-		t.Fatal("unlock page leaked settings or omitted key file")
+	page := request("GET", "/settings", "", "", 200)
+	if strings.Contains(page, "Unlock") || strings.Contains(page, "key-file") || !strings.Contains(page, "/assets/settings.js") {
+		t.Fatal("settings should load directly")
 	}
 	const api = "/api/settings"
 	const load = `{"action":"load"}`
-	request("POST", api, "", origin, load, 403)
-	request("POST", api, editor.key, "", load, 403)
-	request("POST", api, editor.key, "http://other.example", load, 403)
-	request("POST", "/api/projects", editor.key, origin, load, 405)
-	request("POST", api, editor.key, origin, `{"action":"load","path":"other"}`, 400)
-	request("GET", api, editor.key, origin, "", 404)
+	request("POST", api, "", load, 403)
+	request("POST", api, "http://other.example", load, 403)
+	for _, invalid := range []string{"host", "content-type", "duplicate-origin"} {
+		r := httptest.NewRequest("POST", origin+api, strings.NewReader(load))
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", "application/json")
+		switch invalid {
+		case "host":
+			r.Host = "other.example"
+		case "content-type":
+			r.Header.Set("Content-Type", "text/plain")
+		case "duplicate-origin":
+			r.Header.Add("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		secured.ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("settings accepted invalid %s", invalid)
+		}
+	}
+	request("POST", "/api/projects", origin, load, 405)
+	request("POST", api, origin, `{"action":"load","path":"other"}`, 400)
+	request("GET", api, origin, "", 404)
 	var loaded struct{ Document config.Document }
-	if err = json.Unmarshal([]byte(request("POST", api, editor.key, origin, load, 200)), &loaded); err != nil {
+	if err = json.Unmarshal([]byte(request("POST", api, origin, load, 200)), &loaded); err != nil {
 		t.Fatal(err)
 	}
+	osvDir := filepath.Join(c.Paths.Bin, "osv-scanner")
+	if err := os.MkdirAll(osvDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(osvDir, "current.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	invalid, _ := json.Marshal(settingsRequest{Action: "save", Revision: loaded.Document.Revision, Text: `{"osv_ecosystems":[]}`})
+	if !strings.Contains(request("POST", api, origin, string(invalid), 400), "osv_ecosystems") {
+		t.Fatal("automatic checks should participate in validation before saving")
+	}
 	body, _ := json.Marshal(settingsRequest{Action: "save", Revision: loaded.Document.Revision, Text: `{"registries":[{"name":"public","host":"docker.io","images":["library/alpine:3.22"]}]}`})
-	if err = json.Unmarshal([]byte(request("POST", api, editor.key, origin, string(body), 200)), &loaded); err != nil || loaded.Document.Backup == "" {
+	if err = json.Unmarshal([]byte(request("POST", api, origin, string(body), 200)), &loaded); err != nil || loaded.Document.Backup == "" {
 		t.Fatal("missing backup")
 	}
-	request("POST", api, editor.key, origin, string(body), 409)
-	request("POST", api, editor.key, origin, `{"action":"scan","revision":"outdated"}`, 409)
-	request("POST", api, editor.key, origin, fmt.Sprintf(`{"action":"scan","revision":%q,"scan":{"plan":true}}`, loaded.Document.Revision), 200)
+	request("POST", api, origin, string(body), 409)
+	request("POST", api, origin, `{"action":"scan","revision":"outdated"}`, 409)
+	request("POST", api, origin, fmt.Sprintf(`{"action":"scan","revision":%q,"scan":{"plan":true}}`, loaded.Document.Revision), 200)
 	editor.done.Wait()
-	if !strings.Contains(request("POST", api, editor.key, origin, `{"action":"status"}`, 200), "docker.io/library/alpine:3.22") {
+	if !strings.Contains(request("POST", api, origin, `{"action":"status"}`, 200), "docker.io/library/alpine:3.22") {
 		t.Fatal("preview ignored saved registry")
+	}
+}
+
+func TestRegistryCatalogAllTags(t *testing.T) {
+	var profiles []images.Profile
+	if err := json.Unmarshal([]byte(`[{"name":"office","host":"registry.example","auth":"env","credentials":"OFFICE"}]`), &profiles); err != nil {
+		t.Fatal(err)
+	}
+	list := func(ctx context.Context, p images.Profile, repo string) ([]string, error) {
+		if repo == "" {
+			return []string{"team/one", "team/two", "team/one"}, nil
+		}
+		return []string{"latest", "2.4", "2.4", "RC", "rc"}, nil
+	}
+	jobs, err := registryJobs(t.Context(), profiles, registryRequest{AllTags: true}, list)
+	if err != nil || len(jobs) != 8 {
+		t.Fatal(jobs, err)
+	}
+	seen := map[string]bool{}
+	for _, j := range jobs {
+		key := strings.ToLower(j.Project)
+		if seen[key] || j.RegistryCredentials != "OFFICE" || j.RegistryAuth != "env" || j.PlanError != "" {
+			t.Fatalf("invalid or duplicate job %+v", j)
+		}
+		seen[key] = true
+	}
+	profiles[0].Strategy = "all"
+	profiles[0].Images = []string{"team/one:v1"}
+	jobs, err = registryJobs(t.Context(), profiles, registryRequest{}, list)
+	if err != nil || len(jobs) != 5 || jobs[0].Image != "registry.example/team/one:v1" || jobs[4].Image != "registry.example/team/two:rc" {
+		t.Fatal(jobs, err)
+	}
+	jobs, err = registryJobs(t.Context(), profiles, registryRequest{Name: "office", Image: "team/one"}, func(ctx context.Context, p images.Profile, repo string) ([]string, error) {
+		if repo != "team/one" {
+			t.Fatalf("unexpected discovery for %q", repo)
+		}
+		tags := make([]string, 1182)
+		for i := range tags {
+			tags[i] = fmt.Sprintf("build-%04d", i)
+		}
+		return tags, nil
+	})
+	if err != nil || len(jobs) != 1182 || jobs[1181].Image != "registry.example/team/one:build-1181" {
+		t.Fatalf("large tag listing: %d %v", len(jobs), err)
+	}
+}
+
+func TestRegistryHubNamespace(t *testing.T) {
+	var profiles []images.Profile
+	if err := json.Unmarshal([]byte(`[{"name":"kthse","host":"https://hub.docker.com/u/kthse"}]`), &profiles); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"", "kth-nodejs-api"} {
+		catalog := false
+		jobs, err := registryJobs(t.Context(), profiles, registryRequest{Name: "kthse", Image: ref}, func(ctx context.Context, p images.Profile, repo string) ([]string, error) {
+			if p.Host != "docker.io" || p.Prefix != "kthse" || p.Strategy != "newest" {
+				t.Fatalf("invalid profile %+v", p)
+			}
+			if repo == "" {
+				catalog = true
+				return []string{"kthse/kth-nodejs-api"}, nil
+			}
+			if repo != "kthse/kth-nodejs-api" {
+				t.Fatal(repo)
+			}
+			return []string{"2.4", "2.3", "latest"}, nil
+		})
+		if err != nil || len(jobs) != 1 || jobs[0].Project != "kthse/kth-nodejs-api" || jobs[0].Image != "docker.io/kthse/kth-nodejs-api:2.4" || catalog != (ref == "") {
+			t.Fatal(jobs, err)
+		}
 	}
 }

@@ -115,7 +115,7 @@ Stored report pages share the same design and link back to the project. Supplyin
 explicit report directory retains the standalone report-server behavior.
 
 History routes are read-only and protected by loopback, Host and Origin checks.
-The [local settings editor](RUNNING.md#settings-editor) requires a private key.
+The [local settings editor](RUNNING.md#settings-editor) opens without a key on the unfiltered dashboard. Use it only on a trusted machine.
 It has no multi-user sign-in, role-based authorization, or cross-team access policy.
 A namespace restricts application queries but is not a database security boundary.
 

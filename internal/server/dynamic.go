@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// SettingsHandler opts a workspace into the single authenticated editor endpoint.
+// SettingsHandler opts a workspace into the same-origin editor endpoint.
 // Standalone reports, filtered views and all other routes remain read-only.
 type SettingsHandler interface {
 	ServeSettings(http.ResponseWriter, *http.Request)

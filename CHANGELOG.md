@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.14 — 2026-12-12
+
+- Discover every visible repository when a registry has no image list. Accept public Docker Hub user URLs and follow tags by push date. Add **All published tags** and `registries --all-tags` for full tag coverage.
+- Enable Trivy vulnerability matching, SBOM quality, OSV-Scanner and ShellCheck when installed. Preserve explicit choices across config saves.
+- Open local Settings without a key. Keep loopback, Host and Origin checks, validation, backups and stale-edit protection.
+
 ## 0.6.13 — 2026-12-12
 
 - Configure independent registry profiles, discover scoped catalogs and scan stable releases, latest tags or pinned images from the dashboard or CLI.

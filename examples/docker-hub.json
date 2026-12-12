@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "registries": [
+    {
+      "name": "kthse",
+      "host": "https://hub.docker.com/u/kthse",
+      "auth": "anonymous"
+    }
+  ]
+}

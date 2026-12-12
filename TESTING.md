@@ -1,3 +1,20 @@
+# Release validation — 0.6.14 (2026-12-12)
+
+- The Linux amd64 build reported `sekscan 0.6.14 [production-drivers]`. Go 1.27.5
+  verified module checksums. Application and release builder tests, race checks,
+  vet, 24 Python tests and 14 history checks passed.
+- Loopback registry tests completed 11 inventories across anonymous and
+  authenticated profiles, including all five tags in each of two repositories.
+  The anonymous registry received no login. Tests also covered pinned images,
+  partial failures, large tag lists and Docker Hub pagination.
+- Chromium tests covered keyless settings, backups, stale saves, direct JSON
+  edits, scanner overrides, registry previews and mobile layouts.
+- Before the version bump, a live preview of the public Docker Hub namespace
+  `kthse` resolved 30 repositories and 1,182 tags. One anonymous inventory of
+  `kthse/kth-nodejs-api:2.4` found 388 components.
+- Live PostgreSQL and SQL Server tests, native macOS and ARM64 execution, and
+  full vulnerability scans of live images were outside this validation.
+
 # Release validation — 0.6.13 (2026-12-12)
 
 - The Linux amd64 build reported `sekscan 0.6.13 [production-drivers]`. Go 1.27.5
